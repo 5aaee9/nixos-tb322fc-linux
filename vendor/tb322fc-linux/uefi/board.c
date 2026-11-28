@@ -83,8 +83,6 @@ static void __noreturn early_refuse(int code)
 		*uart = '\n';
 		arm_smccc_hvc(PSCI_0_2_FN_SYSTEM_OFF, 0, 0, 0, 0, 0, 0, 0, &result);
 	} else {
-		/* Diagnostic observation window, not a retry or a recovery watchdog. */
-		__udelay(6000000);
 		arm_smccc_smc(PSCI_0_2_FN_SYSTEM_RESET, 0, 0, 0, 0, 0, 0, 0, &result);
 	}
 	hang();
@@ -309,8 +307,6 @@ int board_late_init(void)
 	return 0;
 failed:
 	printf("Y700_UEFI_LATE_FAILURE=%d\n", ret);
-	if (!IS_ENABLED(CONFIG_Y700_RAM_LAB))
-		__udelay(6000000);
 	reset_cpu();
 	hang();
 }
@@ -362,8 +358,6 @@ static int do_y700boot(struct cmd_tbl *cmdtp, int flag, int argc, char *const ar
 	y700_stage_paint(0x0c, status);
 reset:
 	printf("Y700_UEFI_RETURN status=%d; resetting to stock boot path\n", status);
-	if (!IS_ENABLED(CONFIG_Y700_RAM_LAB))
-		__udelay(6000000);
 	run_command("reset", 0);
 	return CMD_RET_FAILURE;
 }
