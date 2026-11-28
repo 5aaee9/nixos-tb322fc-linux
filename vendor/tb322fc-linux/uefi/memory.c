@@ -330,6 +330,35 @@ int y700_parse_memory(const void *fdt, uintptr_t address,
 	return m->free_count ? 0 : -7;
 }
 
+
+/*
+ * The stock ABL handoff dtb marks adsp-rpc-remote-heap status=disabled, but
+ * the mainline sm8750 fastrpc node references it as a memory-region. A
+ * disabled shared-dma-pool leaves the ADSP remote heap unresolved, which
+ * breaks ADSP/panel power sequencing and hard-resets the tablet when the
+ * screen turns off. Re-enable the pool so the fastrpc memory-region resolves.
+ */
+static int y700_reenable_adsp_heap(void *fdt)
+{
+	int node, child, bytes;
+	const char *status;
+
+	node = fdt_path_offset(fdt, "/reserved-memory");
+	if (node < 0)
+		return 0;
+	fdt_for_each_subnode(child, fdt, node) {
+		const char *name = fdt_get_name(fdt, child, NULL);
+
+		if (!name || strncmp(name, "adsp-rpc-remote-heap", 20))
+			continue;
+		status = fdt_getprop(fdt, child, "status", &bytes);
+		if (status && bytes == 9 && !memcmp(status, "disabled", 9))
+			return fdt_setprop(fdt, child, "status", "okay", 5);
+		return 0;
+	}
+	return 0;
+}
+
 int y700_fixup_os_memory(void *fdt, const struct y700_memory *m)
 {
 	fdt64_t reg[Y700_MAX_RANGES * 2];
@@ -355,5 +384,7 @@ int y700_fixup_os_memory(void *fdt, const struct y700_memory *m)
 		reg[2 * i] = cpu_to_fdt64(m->banks[i].start);
 		reg[2 * i + 1] = cpu_to_fdt64(m->banks[i].size);
 	}
-	return fdt_setprop(fdt, node, "reg", reg, m->bank_count * 16);
+	if (fdt_setprop(fdt, node, "reg", reg, m->bank_count * 16))
+		return -FDT_ERR_BADVALUE;
+	return y700_reenable_adsp_heap(fdt);
 }
