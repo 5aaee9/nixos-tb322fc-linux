@@ -3,6 +3,7 @@
 {
   imports = [
     ./audio.nix
+    ./boot-slot.nix
     ./camera.nix
   ];
 
