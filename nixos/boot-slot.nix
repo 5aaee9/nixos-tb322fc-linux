@@ -2,6 +2,54 @@
 
 let
   cfg = config.y700.markBootSuccessful;
+  markBootSuccessful = pkgs.writeShellApplication {
+    name = "y700-mark-boot-successful";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnugrep
+      pkgs.qbootctl
+      pkgs.util-linux
+    ];
+    text = ''
+      set -euo pipefail
+
+      suffix="$(qbootctl -x | tr -d '_\n')"
+      case "$suffix" in
+        a|b) ;;
+        *)
+          echo "Unexpected active slot suffix: '$suffix'" >&2
+          exit 1
+          ;;
+      esac
+
+      if qbootctl -n "$suffix" | grep -Fq "is marked successful"; then
+        echo "Slot _$suffix is already marked successful; leaving block devices untouched."
+        exit 0
+      fi
+
+      unlocked=()
+      relock() {
+        local d
+        for d in "''${unlocked[@]}"; do
+          blockdev --setro "$d" || true
+        done
+      }
+      trap relock EXIT
+
+      for part in /dev/disk/by-partlabel/boot_a /dev/disk/by-partlabel/vbmeta_system_a; do
+        [ -e "$part" ] || continue
+        parent="/dev/$(lsblk -no pkname "$part" | head -n 1)"
+        [ -b "$parent" ] || continue
+        if [ "$(blockdev --getro "$parent")" = 1 ]; then
+          blockdev --setrw "$parent"
+          unlocked+=("$parent")
+        fi
+      done
+
+      qbootctl -m "$suffix"
+      qbootctl -n "$suffix" | grep -Fq "is marked successful"
+    '';
+  };
 in
 {
   options.y700.markBootSuccessful = {
@@ -35,7 +83,7 @@ in
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "${pkgs.qbootctl}/bin/qbootctl -m";
+        ExecStart = "${markBootSuccessful}/bin/y700-mark-boot-successful";
       };
     };
   };
