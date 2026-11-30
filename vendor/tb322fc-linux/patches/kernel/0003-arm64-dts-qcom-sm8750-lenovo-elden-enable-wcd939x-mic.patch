@@ -1,0 +1,122 @@
+From 6c256707ac660255c9a03203a7573eeb00c1c888 Mon Sep 17 00:00:00 2001
+From: NixOS TB322FC Maintainer <maintainer@localhost>
+Date: Sun, 29 Nov 2026 17:21:40 +0800
+Subject: [PATCH] arm64: dts: qcom: sm8750-lenovo-elden: enable WCD939x capture
+ microphones
+
+Enable the WCD939x SoundWire audio codec (SWR1 RX and SWR2 TX slaves,
+GPIO 101 reset, L15B/BOB1 supplies, and stock micbias voltages) and add
+the TX_CODEC_DMA_TX_3 capture DAI link and analog microphone routing
+(AMIC1 on MIC BIAS1, AMIC4 on MIC BIAS4) matching the TB322FC stock DTBO.
+---
+ .../boot/dts/qcom/sm8750-lenovo-elden.dts     | 81 ++++++++++++++++++-
+ 1 file changed, 80 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8750-lenovo-elden.dts b/arch/arm64/boot/dts/qcom/sm8750-lenovo-elden.dts
+index cc6090f3b12a09feeb087f8dfd0ac66aca2c20a7..f8e9f8374f8085505f68e1a623dd69c15fcf660b 100644
+--- a/arch/arm64/boot/dts/qcom/sm8750-lenovo-elden.dts
++++ b/arch/arm64/boot/dts/qcom/sm8750-lenovo-elden.dts
+@@ -490,7 +490,16 @@ sound {
+ 		pinctrl-0 = <&secondary_mi2s_default>;
+ 		widgets = "Speaker", "Left Speaker", "Speaker", "Right Speaker";
+ 		audio-routing = "Left Speaker", "Left OUT",
+-				"Right Speaker", "Right OUT";
++				"Right Speaker", "Right OUT",
++				"AMIC1", "MIC BIAS1",
++				"AMIC2", "MIC BIAS2",
++				"AMIC3", "MIC BIAS3",
++				"AMIC4", "MIC BIAS4",
++				"AMIC5", "MIC BIAS4",
++				"TX SWR_INPUT0", "ADC1_OUTPUT",
++				"TX SWR_INPUT1", "ADC2_OUTPUT",
++				"TX SWR_INPUT2", "ADC3_OUTPUT",
++				"TX SWR_INPUT3", "ADC4_OUTPUT";
+ 
+ 		mi2s-dai-link {
+ 			link-name = "Secondary MI2S";
+@@ -504,6 +513,46 @@ platform {
+ 				sound-dai = <&q6apm>;
+ 			};
+ 		};
++
++		wcd-capture-dai-link {
++			link-name = "WCD Capture";
++			cpu {
++				sound-dai = <&q6apmbedai TX_CODEC_DMA_TX_3>;
++			};
++			codec {
++				sound-dai = <&wcd939x 1>, <&swr2 0>, <&lpass_txmacro 0>;
++			};
++			platform {
++				sound-dai = <&q6apm>;
++			};
++		};
++	};
++
++	wcd939x: audio-codec {
++		compatible = "qcom,wcd9395-codec", "qcom,wcd9390-codec";
++
++		pinctrl-0 = <&wcd_default>;
++		pinctrl-names = "default";
++
++		qcom,micbias1-microvolt = <2000000>;
++		qcom,micbias2-microvolt = <2700000>;
++		qcom,micbias3-microvolt = <1800000>;
++		qcom,micbias4-microvolt = <2000000>;
++		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
++		qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
++		qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
++		qcom,rx-device = <&wcd_rx>;
++		qcom,tx-device = <&wcd_tx>;
++
++		reset-gpios = <&tlmm 101 GPIO_ACTIVE_LOW>;
++
++		vdd-buck-supply = <&vreg_l15b_1p8>;
++		vdd-rxtx-supply = <&vreg_l15b_1p8>;
++		vdd-io-supply = <&vreg_l15b_1p8>;
++		vdd-mic-bias-supply = <&vreg_bob1>;
++		vdd-px-supply = <&vreg_l15b_1p8>;
++
++		#sound-dai-cells = <1>;
+ 	};
+ 
+ 	aliases {
+@@ -2246,6 +2295,36 @@ vsn_reg_en: vsn-reg-en-state {
+ 		drive-strength = <16>;
+ 		bias-pull-up;
+ 	};
++
++	wcd_default: wcd-reset-n-active-state {
++		pins = "gpio101";
++		function = "gpio";
++		drive-strength = <16>;
++		bias-disable;
++		output-low;
++	};
++};
++
++&swr1 {
++	status = "okay";
++
++	/* WCD9395 RX */
++	wcd_rx: codec@0,4 {
++		compatible = "sdw20217010e00";
++		reg = <0 4>;
++		qcom,rx-port-mapping = <1 2 3 4 5 9>;
++	};
++};
++
++&swr2 {
++	status = "okay";
++
++	/* WCD9395 TX */
++	wcd_tx: codec@0,3 {
++		compatible = "sdw20217010e00";
++		reg = <0 3>;
++		qcom,tx-port-mapping = <2 2 3 4>;
++	};
+ };
+ 
+ &uart14 {
+-- 
+2.54.0

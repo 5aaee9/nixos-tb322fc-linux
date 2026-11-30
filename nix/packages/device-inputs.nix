@@ -1,4 +1,4 @@
-{ pkgs, project }:
+{ pkgs, project, audioTopology ? null }:
 let
   firmwareArchive = pkgs.requireFile {
     name = "tb322fc-229-firmware.tar";
@@ -23,5 +23,8 @@ in
         mkdir -p "$out"
         tar xf ${firmwareArchive} -C "$out"
         python ${project}/tools/import-nix-device-inputs.py --verify-firmware "$out"
+        ${pkgs.lib.optionalString (audioTopology != null) ''
+          install -m0444 ${audioTopology}/Lenovo-Y700-Gen4-tplg.bin "$out/qcom/sm8750/Lenovo-Y700-Gen4-tplg.bin"
+        ''}
       '';
 }

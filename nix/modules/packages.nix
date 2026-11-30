@@ -18,8 +18,22 @@
         "tools/import-nix-device-inputs.py"
         "vendor/tb322fc-linux/firmware-tb322fc-prc.json"
       ];
+      audioTopology =
+        pkgs.runCommand "y700-audio-topology"
+          {
+            nativeBuildInputs = [
+              pkgs.m4
+              pkgs.alsa-utils
+            ];
+          }
+          ''
+            mkdir -p "$out"
+            m4 -I ${inputs.audioreach-src} ${../../vendor/tb322fc-linux/rootfs/audio/topology.m4} > "$out/topology.conf"
+            alsatplg -c "$out/topology.conf" -o "$out/Lenovo-Y700-Gen4-tplg.bin"
+            echo '34184ecf4ae8efd902666d86bef8e0fbffd5a3338de78b184bdcbe1cf56afe7a  '"$out/Lenovo-Y700-Gen4-tplg.bin" | sha256sum -c -
+          '';
       device = import ../packages/device-inputs.nix {
-        inherit pkgs;
+        inherit pkgs audioTopology;
         project = deviceProject;
       };
       diagnostics = import ../packages/diagnostics.nix {
@@ -149,20 +163,10 @@
         readonly-runner = diagnostics.runner;
         readonly-range-reader = diagnostics.reader;
         default = boot.boot-persistent;
-        audio-topology =
-          pkgs.runCommand "y700-audio-topology"
-            {
-              nativeBuildInputs = [
-                pkgs.m4
-                pkgs.alsa-utils
-              ];
-            }
-            ''
-              mkdir -p "$out"
-              m4 -I ${inputs.audioreach-src} ${../../vendor/tb322fc-linux/rootfs/audio/topology.m4} > "$out/topology.conf"
-              alsatplg -c "$out/topology.conf" -o "$out/Lenovo-Y700-Gen4-tplg.bin"
-              echo '33288df358504392dcc1d70ebdff4dc7a9ec8f9936edb30a65b3faa88a2000ef  '"$out/Lenovo-Y700-Gen4-tplg.bin" | sha256sum -c -
-            '';
+        audio-topology = audioTopology;
+        libcamera = pkgs.libcamera.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../../nixos/patches/libcamera-tb322fc.patch ];
+        });
         wireless-regdb = pkgs.runCommand "y700-wireless-regdb" { } ''
           mkdir -p "$out"
           cp ${inputs.wireless-regdb-src}/regulatory.db ${inputs.wireless-regdb-src}/regulatory.db.p7s "$out/"

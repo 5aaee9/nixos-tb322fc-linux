@@ -1,0 +1,230 @@
+diff --git a/include/libcamera/internal/camera_lens.h b/include/libcamera/internal/camera_lens.h
+--- a/include/libcamera/internal/camera_lens.h
++++ b/include/libcamera/internal/camera_lens.h
+@@ -27,6 +27,8 @@ public:
+ 	~CameraLens();
+ 
+ 	int init();
++	int open();
++	void close();
+ 	int setFocusPosition(int32_t position);
+ 
+ 	const std::string &model() const { return model_; }
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -518,6 +518,18 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("gc08a3", CameraSensorHelperGc08a3)
+ 
++class CameraSensorHelperGc08a8 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperGc08a8()
++	{
++		/* Optical black is 64 in the 10-bit sensor output. */
++		blackLevel_ = 4096;
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 1024 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("gc08a8", CameraSensorHelperGc08a8)
++
+ class CameraSensorHelperHm1246 : public CameraSensorHelper
+ {
+ public:
+@@ -789,6 +801,18 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov13858", CameraSensorHelperOv13858)
+ 
++class CameraSensorHelperS5kjns : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperS5kjns()
++	{
++		/* Optical black is 64 in the 10-bit sensor output. */
++		blackLevel_ = 4096;
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 32 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("s5kjns", CameraSensorHelperS5kjns)
++
+ class CameraSensorHelperVd55g1 : public CameraSensorHelper
+ {
+ public:
+diff --git a/src/libcamera/camera_lens.cpp b/src/libcamera/camera_lens.cpp
+--- a/src/libcamera/camera_lens.cpp
++++ b/src/libcamera/camera_lens.cpp
+@@ -64,7 +64,7 @@ int CameraLens::init()
+ 
+ 	/* Create and open the subdev. */
+ 	subdev_ = std::make_unique<V4L2Subdevice>(entity_);
+-	int ret = subdev_->open();
++	int ret = open();
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -76,6 +76,29 @@ int CameraLens::init()
+ 	return 0;
+ }
+ 
++/**
++ * \brief Open the lens device, allowing the driver to power it on
++ * \return 0 on success or a negative error code otherwise
++ */
++int CameraLens::open()
++{
++	if (subdev_->isOpen())
++		return 0;
++
++	int ret = subdev_->open();
++	if (ret)
++		subdev_->close();
++	return ret;
++}
++
++/**
++ * \brief Close the lens device, allowing the driver to power it off
++ */
++void CameraLens::close()
++{
++	subdev_->close();
++}
++
+ /**
+  * \brief This function sets the focal point of the lens to a specific position.
+  * \param[in] position The focal point of the lens
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -33,6 +33,7 @@
+ #include <libcamera/stream.h>
+ 
+ #include "libcamera/internal/camera.h"
++#include "libcamera/internal/camera_lens.h"
+ #include "libcamera/internal/camera_manager.h"
+ #include "libcamera/internal/camera_sensor.h"
+ #include "libcamera/internal/camera_sensor_properties.h"
+@@ -564,6 +565,10 @@ SimpleCameraData::SimpleCameraData(SimplePipelineHandler *pipe,
+ 	if (!sensor_)
+ 		return;
+ 
++	/* Lens enumeration must not keep the actuator powered while idle. */
++	if (CameraLens *lens = sensor_->focusLens())
++		lens->close();
++
+ 	const CameraSensorProperties::SensorDelays &delays = sensor_->sensorDelays();
+ 	std::unordered_map<uint32_t, DelayedControls::ControlParams> params = {
+ 		{ V4L2_CID_ANALOGUE_GAIN, { delays.gainDelay, false } },
+@@ -1650,6 +1655,14 @@ int SimplePipelineHandler::start(Camera *camera, [[maybe_unused]] const ControlL
+ 
+ 	video->bufferReady.connect(data, &SimpleCameraData::imageBufferReady);
+ 
++	if (CameraLens *lens = data->sensor_->focusLens()) {
++		ret = lens->open();
++		if (ret) {
++			stop(camera);
++			return ret;
++		}
++	}
++
+ 	data->delayedCtrls_->reset();
+ 	if (frameStartEmitter) {
+ 		ret = frameStartEmitter->setFrameStartEnabled(true);
+@@ -1711,6 +1724,8 @@ void SimplePipelineHandler::stopDevice(Camera *camera)
+ 
+ 	video->streamOff();
+ 	video->releaseBuffers();
++	if (CameraLens *lens = data->sensor_->focusLens())
++		lens->close();
+ 
+ 	video->bufferReady.disconnect(data, &SimpleCameraData::imageBufferReady);
+ 
+diff --git a/src/libcamera/sensor/camera_sensor_legacy.cpp b/src/libcamera/sensor/camera_sensor_legacy.cpp
+--- a/src/libcamera/sensor/camera_sensor_legacy.cpp
++++ b/src/libcamera/sensor/camera_sensor_legacy.cpp
+@@ -480,7 +480,8 @@ void CameraSensorLegacy::initStaticProperties()
+ 		return;
+ 
+ 	/* Register the properties retrieved from the sensor database. */
+-	properties_.set(properties::UnitCellSize, staticProps_->unitCellSize);
++	if (!staticProps_->unitCellSize.isNull())
++		properties_.set(properties::UnitCellSize, staticProps_->unitCellSize);
+ 
+ 	initTestPatternModes();
+ }
+diff --git a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -131,6 +131,17 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "gc08a8", {
++			.unitCellSize = { 1120, 1120 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				/* Blanking controls are fixed by the driver. */
++				.vblankDelay = 0,
++				.hblankDelay = 0
++			},
++		} },
+ 		{ "hi846", {
+ 			.unitCellSize = { 1120, 1120 },
+ 			.testPatternModes = {
+@@ -494,6 +505,17 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 			},
+ 			.sensorDelays = { },
+ 		} },
++		{ "s5kjns", {
++			.unitCellSize = {},
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				/* Blanking controls are fixed by the driver. */
++				.vblankDelay = 0,
++				.hblankDelay = 0
++			},
++		} },
+ 		{ "vd55g1", {
+ 			.unitCellSize = { 2160, 2160 },
+ 			.testPatternModes = {
+diff --git a/src/libcamera/sensor/camera_sensor_raw.cpp b/src/libcamera/sensor/camera_sensor_raw.cpp
+--- a/src/libcamera/sensor/camera_sensor_raw.cpp
++++ b/src/libcamera/sensor/camera_sensor_raw.cpp
+@@ -664,7 +664,8 @@ void CameraSensorRaw::initStaticProperties()
+ 		return;
+ 
+ 	/* Register the properties retrieved from the sensor database. */
+-	properties_.set(properties::UnitCellSize, staticProps_->unitCellSize);
++	if (!staticProps_->unitCellSize.isNull())
++		properties_.set(properties::UnitCellSize, staticProps_->unitCellSize);
+ 
+ 	initTestPatternModes();
+ }
+diff --git a/src/libcamera/software_isp/debayer_cpu.cpp b/src/libcamera/software_isp/debayer_cpu.cpp
+--- a/src/libcamera/software_isp/debayer_cpu.cpp
++++ b/src/libcamera/software_isp/debayer_cpu.cpp
+@@ -533,7 +533,7 @@ int DebayerCpu::configure(const StreamConfiguration &inputCfg,
+ 	 * own parameters. Let's enforce recomputing lookup tables by setting the
+ 	 * stored last used gamma to an out-of-range value.
+ 	 */
+-	params_.gamma = 1.0;
++	params_.gamma = 0.0;
+ 
+ 	window_.x = ((inputCfg.size.width - outputCfg.size.width) / 2) &
+ 		    ~(inputConfig_.patternSize.width - 1);
+@@ -754,7 +754,9 @@ void DebayerCpu::updateGammaTable(DebayerParams &params)
+ {
+ 	const RGB<float> blackLevel = params.blackLevel;
+ 	/* Take let's say the green channel black level */
+-	const unsigned int blackIndex = blackLevel[1] * gammaTable_.size();
++	const unsigned int blackIndex =
++		std::clamp<int>(static_cast<int>(blackLevel[1] * gammaTable_.size()),
++				0, static_cast<int>(gammaTable_.size()) - 2);
+ 	const float gamma = params.gamma;
+ 	const float contrastExp = params.contrastExp;
+ 
+

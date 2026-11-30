@@ -10,14 +10,23 @@
         firmware = self.packages.${pkgs.stdenv.hostPlatform.system}.firmware;
       });
     };
-    default = ../../nixos/y700.nix;
-    y700 = ../../nixos/y700.nix;
+    default = { lib, pkgs, ... }: {
+      imports = [ ../../nixos/y700.nix ];
+      y700.audioTopology = lib.mkDefault self.packages.${pkgs.stdenv.buildPlatform.system}.audio-topology;
+    };
+    y700 = { lib, pkgs, ... }: {
+      imports = [ ../../nixos/y700.nix ];
+      y700.audioTopology = lib.mkDefault self.packages.${pkgs.stdenv.buildPlatform.system}.audio-topology;
+    };
     gnome = ../../nixos/gnome.nix;
     # The old desktop export also included development account/USB policy.
     # Keep its name, but require consumers to opt into diagnostics separately.
     desktop = ../../nixos/gnome.nix;
     hardware = ../../nixos/hardware.nix;
-    device = ../../nixos/device.nix;
+    device = { lib, pkgs, ... }: {
+      imports = [ ../../nixos/device.nix ];
+      y700.audioTopology = lib.mkDefault self.packages.${pkgs.stdenv.buildPlatform.system}.audio-topology;
+    };
     development = ../../nixos/development.nix;
     power-key = ../../nixos/power-key.nix;
     usb-nbd = ../../nixos/usb-nbd.nix;

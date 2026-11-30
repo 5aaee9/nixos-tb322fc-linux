@@ -11,7 +11,7 @@ downloaded checkouts are not committed to this repository.
   `8d3ae59288f1e7d58d76558a6ee96d533bc5019f`.
 - Upstream source tree: `a25d6a94ad99aa059aa6dc728c45052fb2968352`.
 - Initial board source tree: `abb1b30a2ef5c0a7fc5e3e4ed35bbefb02462da4`.
-- Current patched source tree: `28aac546fa1a11a7ed0847f1680ac1fec0100c6d`.
+- Current patched source tree: `abf4496df1ade6450ab823920efb616defaced1b`.
 - Initial patch:
   [`0001-y700-gen4-support.patch`](0001-y700-gen4-support.patch).
 - Original device commit:
@@ -45,6 +45,14 @@ This does not enable system suspend, change GNOME policy or claim that all
 display power rails are off. Target backlight-off and display/touch recovery
 must be validated on a separately built image before marking the fix
 accepted.
+
+## WCD939x microphone capture
+
+`0003-arm64-dts-qcom-sm8750-lenovo-elden-enable-wcd939x-mic.patch` enables the
+WCD939x SoundWire audio codec (`swr1` RX slave, `swr2` TX slave, GPIO 101 reset,
+L15B/BOB1 supplies, and TB322FC stock micbias voltages) and wires the
+`TX_CODEC_DMA_TX_3` capture DAI link and analog microphone routing (`AMIC1` on
+`MIC BIAS1`, `AMIC4` on `MIC BIAS4`) in `sm8750-lenovo-elden.dts`.
 
 ## Making a change
 

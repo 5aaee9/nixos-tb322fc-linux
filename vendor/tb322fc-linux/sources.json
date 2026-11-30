@@ -5,9 +5,10 @@
     "base_tree": "a25d6a94ad99aa059aa6dc728c45052fb2968352",
     "patches": [
       "patches/kernel/0001-y700-gen4-support.patch",
-      "patches/kernel/0002-backlight-aw99706-honor-blanking.patch"
+      "patches/kernel/0002-backlight-aw99706-honor-blanking.patch",
+      "patches/kernel/0003-arm64-dts-qcom-sm8750-lenovo-elden-enable-wcd939x-mic.patch"
     ],
-    "tree": "28aac546fa1a11a7ed0847f1680ac1fec0100c6d"
+    "tree": "abf4496df1ade6450ab823920efb616defaced1b"
   },
   "libcamera": {
     "url": "https://gitlab.freedesktop.org/camera/libcamera.git",

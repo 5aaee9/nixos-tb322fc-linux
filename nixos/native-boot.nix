@@ -20,6 +20,10 @@ let
 in {
   options.y700.useKernelPackages = lib.mkEnableOption "boot the kernel selected by boot.kernelPackages from the ESP";
   config = lib.mkIf config.boot.loader.systemd-boot.enable {
+  hardware.deviceTree = lib.mkIf config.y700.useKernelPackages {
+    enable = lib.mkDefault true;
+    name = lib.mkDefault "qcom/sm8750-lenovo-elden.dtb";
+  };
   boot.loader.systemd-boot = { configurationLimit = lib.mkDefault 2; editor = lib.mkDefault false; };
   boot.loader.efi.canTouchEfiVariables = false;
   boot.bootspec.writer = options.boot.bootspec.writer.default + "\n" + ''
@@ -31,7 +35,15 @@ in {
       chmod 755 init
       printf '%s\n' "$out" > etc/y700-efi-system
       touch -d @1 init etc/y700-efi-system
-      { cat ${stage1}; printf '%s\n' init etc/y700-efi-system | ${pkgs.buildPackages.cpio}/bin/cpio --quiet --reproducible --owner=0:0 -o -H newc; } | ${pkgs.buildPackages.gzip}/bin/gzip -n > "$out/y700-initrd.gz"
+      overlay_files=(init etc/y700-efi-system)
+      ${lib.optionalString (config.y700.audioTopology != null) ''
+        mkdir -p lib/firmware/qcom/sm8750
+        install -m0444 ${config.y700.audioTopology}/Lenovo-Y700-Gen4-tplg.bin \
+          lib/firmware/qcom/sm8750/Lenovo-Y700-Gen4-tplg.bin
+        touch -d @1 lib/firmware/qcom/sm8750/Lenovo-Y700-Gen4-tplg.bin
+        overlay_files+=(lib/firmware/qcom/sm8750/Lenovo-Y700-Gen4-tplg.bin)
+      ''}
+      { cat ${stage1}; printf '%s\n' "''${overlay_files[@]}" | ${pkgs.buildPackages.cpio}/bin/cpio --quiet --reproducible --owner=0:0 -o -H newc; } | ${pkgs.buildPackages.gzip}/bin/gzip -n > "$out/y700-initrd.gz"
       ${pkgs.buildPackages.jq}/bin/jq --arg kernel '${kernel}' --arg initrd "$out/y700-initrd.gz" --argjson params ${lib.escapeShellArg (builtins.toJSON (lib.unique (boardParams ++ [ "panic=30" ] ++ config.boot.kernelParams)))} \
         '."org.nixos.bootspec.v1" |= (.kernel=$kernel | .initrd=$initrd | .kernelParams=$params)' "$out/boot.json" > boot.json
       mv boot.json "$out/boot.json"
