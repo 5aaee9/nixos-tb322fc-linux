@@ -43,10 +43,10 @@ in pkgs.buildLinux {
     UDMABUF = yes;
     PINCTRL_LPASS_LPI = yes;
     PINCTRL_SM8650_LPASS_LPI = yes;
+    SND_SOC_SDCA = no;
     SOUNDWIRE = yes;
     SOUNDWIRE_QCOM = yes;
     REGMAP_SOUNDWIRE = yes;
-    REGMAP_SOUNDWIRE_MBQ = yes;
     SND_SOC_LPASS_MACRO_COMMON = yes;
     SND_SOC_LPASS_VA_MACRO = yes;
     SND_SOC_LPASS_RX_MACRO = yes;
