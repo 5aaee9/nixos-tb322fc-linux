@@ -1,0 +1,55 @@
+From 03ac99dcbc31cfa5ea49384b6f0368d137db90ca Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sun, 11 Oct 2026 14:26:27 +0800
+Subject: [PATCH 74/82] drm/panel: novatek-nt36536: make 165 Hz the preferred
+ mode
+
+Imported from xiaquwan1001/lenovo-legion-y700-gen4-tb322fc-elden-linux patches/0008-panel-165hz-default.patch.
+---
+ drivers/gpu/drm/panel/panel-novatek-nt36536.c | 23 ++++++++++---------
+ 1 file changed, 12 insertions(+), 11 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36536.c b/drivers/gpu/drm/panel/panel-novatek-nt36536.c
+index 0ba606bbbe2b17b1a383e50596a4666d0781dc4b..c8dcc4305c5ab4ca4240e37fcaeb71797e7b9d9f 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36536.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36536.c
+@@ -306,6 +306,18 @@ static struct drm_dsc_config csot_pp8807hb1_1_dsc_cfg = {
+ };
+ 
+ static const struct drm_display_mode csot_pp8807hb1_1_modes[] = {
++	/* 165 Hz — preferred (first entry gets DRM_MODE_TYPE_PREFERRED) */
++	{
++		.clock = (952 + 50 + 16 + 16) * 2 * (3040 + 26 + 4 + 50) * 165 / 1000,
++		.hdisplay = 952 * 2,
++		.hsync_start = (952 + 50) * 2,
++		.hsync_end = (952 + 50 + 16) * 2,
++		.htotal = (952 + 50 + 16 + 16) * 2,
++		.vdisplay = 3040,
++		.vsync_start = 3040 + 26,
++		.vsync_end = 3040 + 26 + 4,
++		.vtotal = 3040 + 26 + 4 + 50,
++	},
+ 	/* 915552 KHz */
+ 	{
+ 		.clock = (952 + 138 + 16 + 16) * 2 * (3040 + 26 + 4 + 330) * 120 / 1000,
+@@ -363,17 +375,6 @@ static const struct drm_display_mode csot_pp8807hb1_1_modes[] = {
+ 		.vtotal = 3040 + 13626 + 4 + 330,
+ 	},
+ 	/* 1064606.4 KHz */
+-	{
+-		.clock = (952 + 50 + 16 + 16) * 2 * (3040 + 26 + 4 + 50) * 165 / 1000,
+-		.hdisplay = 952 * 2,
+-		.hsync_start = (952 + 50) * 2,
+-		.hsync_end = (952 + 50 + 16) * 2,
+-		.htotal = (952 + 50 + 16 + 16) * 2,
+-		.vdisplay = 3040,
+-		.vsync_start = 3040 + 26,
+-		.vsync_end = 3040 + 26 + 4,
+-		.vtotal = 3040 + 26 + 4 + 50,
+-	},
+ 	{
+ 		.clock = (952 + 50 + 16 + 16) * 2 * (3040 + 481 + 4 + 50) * 144 / 1000,
+ 		.hdisplay = 952 * 2,
+-- 
+2.56.0
+

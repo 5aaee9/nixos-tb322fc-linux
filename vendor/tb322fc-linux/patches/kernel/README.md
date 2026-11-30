@@ -7,52 +7,30 @@ downloaded checkouts are not committed to this repository.
 
 ## Baseline and provenance
 
-- Upstream: official Linux 7.2, commit
-  `8d3ae59288f1e7d58d76558a6ee96d533bc5019f`.
-- Upstream source tree: `a25d6a94ad99aa059aa6dc728c45052fb2968352`.
-- Initial board source tree: `abb1b30a2ef5c0a7fc5e3e4ed35bbefb02462da4`.
-- Current patched source tree: `abf4496df1ade6450ab823920efb616defaced1b`.
-- Initial patch:
-  [`0001-y700-gen4-support.patch`](0001-y700-gen4-support.patch).
+- Upstream: official Linux 7.2.15 (`stable/linux`), commit
+  `497791a0a96b866d90add64041c47acdff49cae6`.
+- Upstream source tree: `75784224530ba7f3e44021466d16fe2646c8b9e2`.
+- Current patched source tree: `d1675fcc10695ac0cfde1bcf0dc3e3da6d533f39`.
+- Patch stack: 82 ordered commits (`0001`..`0082`) rebased cleanly from
+  `h0cheung/tb322fc-linux-kernel@v7.2.8-elden`
+  (`bf96c3d4048973298ede78487177c6f1b4f6bc0f`) onto official `v7.2.15`.
 - Original device commit:
-  `GEEKiDoS/linux@b0c05eb72e10140f87efd0e499ad840e6c3e6975`.
+  `GEEKiDoS/linux@b0c05eb72e10140f87efd0e499ad840e6c3e6975` (retaining Pengyu
+  Luo's board bring-up work and subsequent community hardware fixes including
+  WCD9395 audio/mic capture, AW99706 display blanking, 165 Hz preferred mode,
+  IRIS video codec, Adreno GMU/DPU/DSI fixes, ath12k/WCN7861 fixes, dual-port
+  USB-C/DWC3 handover fixes, CPU/GPU thermal cooling, battery/PMIC watchdog,
+  and SM8750 PSCI reboot reasons).
 
-The initial patch is a complete export of the device commit against its
-upstream parent. It retains the original author, date, message, sign-off,
-source attribution and license notices, including Pengyu Luo's work.
-It changes 150 text files across the board description and its dependencies.
-Its historical validation claims describe the original reference system;
-current NixOS acceptance is recorded separately in
+All patches retain their original authors, dates, commit messages, sign-offs,
+and attribution. Current NixOS acceptance is recorded separately in
 [the target status](../../../../docs/public/status.md).
 
 This import keeps the complete tested board and driver dependencies together.
-It does not change kernel behavior or add firmware/calibration payloads.
-Reproducing the exact source tree is the acceptance criterion for this
-packaging change. It does not promise byte-identical images across different
-toolchains, build metadata or Git histories.
-
-## Display blanking fix
-
-`0002-backlight-aw99706-honor-blanking.patch` changes the AW99706
-`update_status` callback to use `backlight_get_brightness()`. The previous
-callback ignored power/blanking/suspend state and continued applying the
-saved nonzero brightness after the panel requested backlight-off.
-The helper supplies zero while blanked, allowing the existing hardware path
-to clear the brightness registers and backlight enable bit. Unblanking
-restores the saved requested brightness.
-
-This does not enable system suspend, change GNOME policy or claim that all
-display power rails are off. Target backlight-off and display/touch recovery
-must be validated on a separately built image before marking the fix
-accepted.
-
-## WCD939x microphone capture
-
-`0003-arm64-dts-qcom-sm8750-lenovo-elden-enable-wcd939x-mic.patch` enables the
-WCD939x SoundWire audio codec (`swr1` RX slave, `swr2` TX slave, GPIO 101 reset,
-L15B/BOB1 supplies, and TB322FC stock micbias voltages) and wires the
-`TX_CODEC_DMA_TX_3` capture DAI link and analog microphone routing (`AMIC1` on
-`MIC BIAS1`, `AMIC4` on `MIC BIAS4`) in `sm8750-lenovo-elden.dts`.
+It does not add firmware/calibration payloads. Reproducing the exact source
+tree is the acceptance criterion for this packaging change. It does not promise
+byte-identical images across different toolchains, build metadata or Git
+histories.
 
 ## Making a change
 

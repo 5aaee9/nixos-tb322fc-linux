@@ -1,0 +1,79 @@
+From c49fd373b84d6ea6a41428771b1516e2150e5223 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sat, 26 Sep 2026 05:13:14 +0800
+Subject: [PATCH 17/82] usb: typec: ucsi: recognize legacy non-PD UFP/DFP
+ partners and fix mux idle fallback
+
+Non-PD USB 2.0 peripherals (such as the GameSir Legion G9 controller)
+only present Rd pull-down resistors on CC without establishing USB-PD
+contracts. Because Qualcomm PMIC UCSI firmware does not set
+PARTNER_FLAG_USB for non-PD partners, ucsi_partner_has_usb() previously
+returned false and forced u_role to USB_ROLE_NONE. This caused the
+kernel to tear down host mode (xHCI) and clear the connector role after
+a few seconds. When the long-edge port was subsequently disconnected, the
+DWC3 role mux saw both ports as NONE and failed to switch back to the
+short edge.
+
+Recognize UCSI_CONSTAT_PARTNER_TYPE_UFP, CABLE_AND_UFP, and DFP as valid
+USB partners in ucsi_partner_has_usb() and update typec_set_mode()
+accordingly so that non-PD USB peripherals retain their active host role.
+In dwc3_mux_role_set(), default to port 0 (long-edge) in peripheral mode
+when both ports are NONE while preserving long-edge preemption and
+enabling immediate automatic reconnection to short-edge host devices
+upon long-edge detachment.
+---
+ drivers/usb/dwc3/drd.c        |  2 +-
+ drivers/usb/typec/ucsi/ucsi.c | 11 ++++++++++-
+ 2 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/usb/dwc3/drd.c b/drivers/usb/dwc3/drd.c
+index 97957c98730164c49775441d7904082fc83edc61..63efe81b5f0f1f51d5d0f3439758a27660954e05 100644
+--- a/drivers/usb/dwc3/drd.c
++++ b/drivers/usb/dwc3/drd.c
+@@ -531,7 +531,7 @@ static int dwc3_mux_role_set(struct usb_role_switch *sw, enum usb_role role)
+ 	else if (mux->ports[1].role != USB_ROLE_NONE)
+ 		selected = 1;
+ 	else
+-		selected = mux->desired_port;
++		selected = 0;
+ 	selected_role = mux->ports[selected].role;
+ 	if (selected == mux->desired_port && selected_role == mux->desired_role) {
+ 		ret = 0;
+diff --git a/drivers/usb/typec/ucsi/ucsi.c b/drivers/usb/typec/ucsi/ucsi.c
+index 3da31075064ac2009582bb3ad9d88b0ae8a1b3e0..7f86dac3df43e15a69e4f3d95e6fd1e9e81e34c6 100644
+--- a/drivers/usb/typec/ucsi/ucsi.c
++++ b/drivers/usb/typec/ucsi/ucsi.c
+@@ -1328,12 +1328,20 @@ static void ucsi_unregister_partner(struct ucsi_connector *con)
+ 
+ static bool ucsi_partner_has_usb(struct ucsi_connector *con)
+ {
++	u8 partner_type;
++
+ 	if (!UCSI_CONSTAT(con, CONNECTED))
+ 		return false;
+ 
+ 	if (UCSI_CONSTAT(con, PARTNER_FLAG_USB))
+ 		return true;
+ 
++	partner_type = UCSI_CONSTAT(con, PARTNER_TYPE);
++	if (partner_type == UCSI_CONSTAT_PARTNER_TYPE_UFP ||
++	    partner_type == UCSI_CONSTAT_PARTNER_TYPE_CABLE_AND_UFP ||
++	    partner_type == UCSI_CONSTAT_PARTNER_TYPE_DFP)
++		return true;
++
+ 	return (con->ucsi->quirks & UCSI_USB4_IMPLIES_USB) &&
+ 		(UCSI_CONSTAT(con, PARTNER_FLAG_USB4_GEN3) ||
+ 		 UCSI_CONSTAT(con, PARTNER_FLAG_USB4_GEN4));
+@@ -1369,7 +1377,8 @@ static void ucsi_partner_change(struct ucsi_connector *con)
+ 			typec_set_mode(con->port, TYPEC_MODE_AUDIO);
+ 			break;
+ 		default:
+-			if (UCSI_CONSTAT(con, PARTNER_FLAG_USB))
++			if (UCSI_CONSTAT(con, PARTNER_FLAG_USB) ||
++			    ucsi_partner_has_usb(con))
+ 				typec_set_mode(con->port, TYPEC_STATE_USB);
+ 		}
+ 
+-- 
+2.56.0
+

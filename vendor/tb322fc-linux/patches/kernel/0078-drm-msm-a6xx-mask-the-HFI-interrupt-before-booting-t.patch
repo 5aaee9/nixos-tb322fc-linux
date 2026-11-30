@@ -1,0 +1,43 @@
+From 7dec87f6d47beb57a49835be96d9b63773f90e9b Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Sat, 17 Oct 2026 18:51:08 +0800
+Subject: [PATCH 78/82] drm/msm/a6xx: mask the HFI interrupt before booting the
+ GMU
+
+GMU2HOST_INTR_MASK reads 0 after the GMU power domain was off, and
+a6xx_gmu_resume() only programs it after a6xx_hfi_start(). Until then
+every HFI response raises the HFI interrupt line. The interrupt is
+disabled at that point, but lazily, so nearly every resume delivers it
+once and the flow handler masks and drops it.
+
+When the target CPU is in an idle state that is slow to leave, the
+delivery can arrive after enable_irq(). a6xx_hfi_irq() then runs for an
+interrupt whose status was cleared and masked before, right while
+a6xx_gmu_set_initial_freq() and the GPU_SET OOB request are waiting for
+their own bits in the same register.
+
+Mask everything before the GMU boots. The write after a6xx_hfi_start()
+still unmasks the CM3 fault.
+
+Source: https://github.com/mydanyi/armadaos-freedom/blob/2c8c433e806e5bc0a0e7195f450af305c1bca460/packages/kernel/patches/0622-drm-msm-a6xx-mask-the-hfi-interrupt-before-booting-the-gmu.patch
+---
+ drivers/gpu/drm/msm/adreno/a6xx_gmu.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+index 93204641d5bda6db10ad8fa3caf0dc4d73abb3a2..db36249ec57e58c5bb4eb6a1fe56ed70662aab18 100644
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+@@ -1346,6 +1346,9 @@ int a6xx_gmu_resume(struct a6xx_gpu *a6xx_gpu)
+ 	/* Set the bus quota to a reasonable value for boot */
+ 	a6xx_gmu_set_initial_bw(gpu, gmu);
+ 
++	/* The mask resets to 0 with the GMU: keep HFI replies off the irq line */
++	gmu_write(gmu, REG_A6XX_GMU_GMU2HOST_INTR_MASK, ~0);
++
+ 	/* Enable the GMU interrupt */
+ 	gmu_write(gmu, REG_A6XX_GMU_AO_HOST_INTERRUPT_CLR, ~0);
+ 	gmu_write(gmu, REG_A6XX_GMU_AO_HOST_INTERRUPT_MASK, ~A6XX_GMU_IRQ_MASK);
+-- 
+2.56.0
+

@@ -1,0 +1,40 @@
+From 766750cb2aa8acafa5aae8d891122ada4c21da81 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Mon, 5 Oct 2026 00:23:39 +0800
+Subject: [PATCH 34/82] arm64: dts: qcom: sm8750: add a PCIe suspend OPP
+
+The synthetic opp-hz (1) and the missing opp-level keep link-speed
+matching from ever selecting this OPP for a normal operation point; it
+is only reachable through dev_pm_opp_get_suspend_opp_freq(). It pins
+the PCIe power domain to low_svs and keeps a minimal DDR/LLCC vote
+while the link is kept up across s2idle.
+
+Imported from armada-os/armada packages/kernel/patches/0520-arm64-dts-qcom-sm8550-add-a-pcie-suspend-opp.patch.
+---
+ arch/arm64/boot/dts/qcom/sm8750.dtsi | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8750.dtsi b/arch/arm64/boot/dts/qcom/sm8750.dtsi
+index 95683b43ff2a026c8984314b8f62745ac0dd74dd..3d3a4dfc858c2cd723fc7136cf68801896c23e42 100644
+--- a/arch/arm64/boot/dts/qcom/sm8750.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8750.dtsi
+@@ -5849,6 +5849,16 @@ opp-16000000 {
+ 					opp-peak-kBps = <1969000 1>;
+ 				};
+ 
++				/*
++				 * Suspend-only: the synthetic opp-hz and missing opp-level
++				 * keep link-speed matching from selecting it.
++				 */
++				opp-suspend-1 {
++					opp-hz = /bits/ 64 <1>;
++					required-opps = <&rpmhpd_opp_low_svs>;
++					opp-peak-kBps = <1000 1>;
++					opp-suspend;
++				};
+ 			};
+ 
+ 			pcieport0: pcie@0 {
+-- 
+2.56.0
+

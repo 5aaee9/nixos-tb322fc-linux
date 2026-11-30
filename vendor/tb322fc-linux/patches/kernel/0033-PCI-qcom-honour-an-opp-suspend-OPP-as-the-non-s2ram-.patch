@@ -1,0 +1,90 @@
+From 71e348146d55d0e1e1eccd813071ad221e4b6c54 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Mon, 5 Oct 2026 00:23:39 +0800
+Subject: [PATCH 33/82] PCI: qcom: honour an opp-suspend OPP as the non-s2ram
+ memory floor
+
+The DWC PCIe host drops its OPP with dev_pm_opp_set_opp(dev, NULL) in
+suspend_noirq, which also tears down the DDR/LLCC sleep-set votes the
+interconnect floor relies on. For s2idle the link stays up, so instead
+pick the DT opp-suspend OPP and keep those votes alive across the
+suspend. Suspend-to-RAM still drops the OPP, since it powers the link
+down anyway.
+
+Imported from armada-os/armada packages/kernel/patches/0513-PCI-qcom-honour-an-opp-suspend-opp-as-the-non-s2ram-memory-floor.patch.
+---
+ drivers/pci/controller/dwc/pcie-qcom.c | 44 +++++++++++++++++++++++---
+ 1 file changed, 40 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
+index 20e1d10a721a7f426f4707bb26ab9fd9a08a087e..b0d427ae9779312286da6849467f94f7ba62a732 100644
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -2224,6 +2224,35 @@ static int qcom_pcie_probe(struct platform_device *pdev)
+ 	return ret;
+ }
+ 
++/*
++ * Use the DT suspend OPP to retain the PCIe DDR/LLCC sleep-set votes
++ * during s2idle. Suspend-to-RAM tears the link down and keeps dropping
++ * the OPP.
++ */
++static int qcom_pcie_set_suspend_opp(struct qcom_pcie *pcie)
++{
++	struct device *dev = pcie->pci->dev;
++	struct dev_pm_opp *opp;
++	unsigned long freq;
++	int ret;
++
++	if (pm_suspend_target_state == PM_SUSPEND_MEM)
++		return dev_pm_opp_set_opp(dev, NULL);
++
++	freq = dev_pm_opp_get_suspend_opp_freq(dev);
++	if (!freq)
++		return dev_pm_opp_set_opp(dev, NULL);
++
++	opp = dev_pm_opp_find_freq_exact(dev, freq, true);
++	if (IS_ERR(opp))
++		return PTR_ERR(opp);
++
++	ret = dev_pm_opp_set_opp(dev, opp);
++	dev_pm_opp_put(opp);
++
++	return ret;
++}
++
+ static int qcom_pcie_suspend_noirq(struct device *dev)
+ {
+ 	struct qcom_pcie *pcie;
+@@ -2246,8 +2275,11 @@ static int qcom_pcie_suspend_noirq(struct device *dev)
+ 		if (ret)
+ 			dev_err(dev, "Failed to disable CPU-PCIe interconnect path: %d\n", ret);
+ 
+-		if (pcie->use_pm_opp)
+-			dev_pm_opp_set_opp(pcie->pci->dev, NULL);
++		if (pcie->use_pm_opp) {
++			ret = qcom_pcie_set_suspend_opp(pcie);
++			if (ret)
++				dev_err(dev, "Failed to set suspend OPP: %d\n", ret);
++		}
+ 	} else {
+ 		/* The active controller still needs its power domain. */
+ 		device_set_awake_path(dev);
+@@ -2278,8 +2310,12 @@ static int qcom_pcie_suspend_noirq(struct device *dev)
+ 				dev_err(dev, "Failed to disable CPU-PCIe interconnect path: %d\n",
+ 					ret);
+ 
+-			if (pcie->use_pm_opp)
+-				dev_pm_opp_set_opp(pcie->pci->dev, NULL);
++			if (pcie->use_pm_opp) {
++				ret = qcom_pcie_set_suspend_opp(pcie);
++				if (ret)
++					dev_err(dev, "Failed to set suspend OPP: %d\n",
++						ret);
++			}
+ 		}
+ 	}
+ 	return ret;
+-- 
+2.56.0
+

@@ -1,0 +1,241 @@
+From c1f333ebb8c1e67f6ef35228d5890369ff8f7629 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Tue, 6 Oct 2026 16:11:09 +0800
+Subject: [PATCH 40/82] arm64: dts: qcom: sm8750: add GPU cooling
+
+Unlike the CPU, the GPU does not throttle its speed automatically when it
+reaches a high temperature. Add passive trips at 105 C on the gpuss0/1
+thermal zones with cooling maps pointing at the GPU, so the devfreq
+cooling device can cap the GPU clock.
+
+From the upstream Adreno 830 series (Gaurav Kohli, Akhil P Oommen).
+Imported from BigfootACA/linux full-v7.1.3 (4506566f41), the Xiaomi Pad 8
+Pro (xiaomi-piano, SM8750) mainline tree.
+---
+ arch/arm64/boot/dts/qcom/sm8750.dtsi | 104 ++++++++++++++++++++-------
+ 1 file changed, 80 insertions(+), 24 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8750.dtsi b/arch/arm64/boot/dts/qcom/sm8750.dtsi
+index 3d3a4dfc858c2cd723fc7136cf68801896c23e42..18e0c12600753bb9bb15602d1b4f30c3a8233c37 100644
+--- a/arch/arm64/boot/dts/qcom/sm8750.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8750.dtsi
+@@ -7498,10 +7498,10 @@ gpuss0-thermal {
+ 			thermal-sensors = <&tsens2 1>;
+ 
+ 			trips {
+-				trip-point0 {
+-					temperature = <120000>;
++				gpuss0_alert0: gpuss0-alert0 {
++					temperature = <105000>;
+ 					hysteresis = <5000>;
+-					type = "hot";
++					type = "passive";
+ 				};
+ 
+ 				gpuss0-critical {
+@@ -7510,16 +7510,23 @@ gpuss0-critical {
+ 					type = "critical";
+ 				};
+ 			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss0_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		gpuss1-thermal {
+ 			thermal-sensors = <&tsens2 2>;
+ 
+ 			trips {
+-				trip-point0 {
+-					temperature = <120000>;
++				gpuss1_alert0: gpuss1-alert0 {
++					temperature = <105000>;
+ 					hysteresis = <5000>;
+-					type = "hot";
++					type = "passive";
+ 				};
+ 
+ 				gpuss1-critical {
+@@ -7528,16 +7535,23 @@ gpuss1-critical {
+ 					type = "critical";
+ 				};
+ 			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss1_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		gpuss2-thermal {
+ 			thermal-sensors = <&tsens2 3>;
+ 
+ 			trips {
+-				trip-point0 {
+-					temperature = <120000>;
++				gpuss2_alert0: gpuss2-alert0 {
++					temperature = <105000>;
+ 					hysteresis = <5000>;
+-					type = "hot";
++					type = "passive";
+ 				};
+ 
+ 				gpuss2-critical {
+@@ -7546,16 +7560,23 @@ gpuss2-critical {
+ 					type = "critical";
+ 				};
+ 			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss2_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		gpuss3-thermal {
+ 			thermal-sensors = <&tsens2 4>;
+ 
+ 			trips {
+-				trip-point0 {
+-					temperature = <120000>;
++				gpuss3_alert0: gpuss3-alert0 {
++					temperature = <105000>;
+ 					hysteresis = <5000>;
+-					type = "hot";
++					type = "passive";
+ 				};
+ 
+ 				gpuss3-critical {
+@@ -7564,16 +7585,23 @@ gpuss3-critical {
+ 					type = "critical";
+ 				};
+ 			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss3_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		gpuss4-thermal {
+ 			thermal-sensors = <&tsens2 5>;
+ 
+ 			trips {
+-				trip-point0 {
+-					temperature = <120000>;
++				gpuss4_alert0: gpuss4-alert0 {
++					temperature = <105000>;
+ 					hysteresis = <5000>;
+-					type = "hot";
++					type = "passive";
+ 				};
+ 
+ 				gpuss4-critical {
+@@ -7582,16 +7610,23 @@ gpuss4-critical {
+ 					type = "critical";
+ 				};
+ 			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss4_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		gpuss5-thermal {
+ 			thermal-sensors = <&tsens2 6>;
+ 
+ 			trips {
+-				trip-point0 {
+-					temperature = <120000>;
++				gpuss5_alert0: gpuss5-alert0 {
++					temperature = <105000>;
+ 					hysteresis = <5000>;
+-					type = "hot";
++					type = "passive";
+ 				};
+ 
+ 				gpuss5-critical {
+@@ -7600,16 +7635,23 @@ gpuss5-critical {
+ 					type = "critical";
+ 				};
+ 			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss5_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		gpuss6-thermal {
+ 			thermal-sensors = <&tsens2 7>;
+ 
+ 			trips {
+-				trip-point0 {
+-					temperature = <120000>;
++				gpuss6_alert0: gpuss6-alert0 {
++					temperature = <105000>;
+ 					hysteresis = <5000>;
+-					type = "hot";
++					type = "passive";
+ 				};
+ 
+ 				gpuss6-critical {
+@@ -7618,16 +7660,23 @@ gpuss6-critical {
+ 					type = "critical";
+ 				};
+ 			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss6_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		gpuss7-thermal {
+ 			thermal-sensors = <&tsens2 8>;
+ 
+ 			trips {
+-				trip-point0 {
+-					temperature = <120000>;
++				gpuss7_alert0: gpuss7-alert0 {
++					temperature = <105000>;
+ 					hysteresis = <5000>;
+-					type = "hot";
++					type = "passive";
+ 				};
+ 
+ 				gpuss7-critical {
+@@ -7636,6 +7685,13 @@ gpuss7-critical {
+ 					type = "critical";
+ 				};
+ 			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss7_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		modem0-thermal {
+-- 
+2.56.0
+

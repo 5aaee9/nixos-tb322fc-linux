@@ -88,17 +88,17 @@
     "kernel-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1786915946,
-        "narHash": "sha256-GAjLGXXJiU42En31XWWx31IRT63G2pNsDN4ifNGtHis=",
-        "owner": "torvalds",
+        "lastModified": 1793537085,
+        "narHash": "sha256-knb4BRmKr3d2xzRvs/U7Fv5gMROf00aHYABSCt7ZJqE=",
+        "owner": "gregkh",
         "repo": "linux",
-        "rev": "8d3ae59288f1e7d58d76558a6ee96d533bc5019f",
+        "rev": "497791a0a96b866d90add64041c47acdff49cae6",
         "type": "github"
       },
       "original": {
-        "owner": "torvalds",
+        "owner": "gregkh",
         "repo": "linux",
-        "rev": "8d3ae59288f1e7d58d76558a6ee96d533bc5019f",
+        "rev": "497791a0a96b866d90add64041c47acdff49cae6",
         "type": "github"
       }
     },

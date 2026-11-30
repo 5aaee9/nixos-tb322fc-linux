@@ -1,0 +1,38 @@
+From f25c8bd822bda1a31101dd5c22ed8b3b90b74b78 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sun, 27 Sep 2026 22:06:11 +0800
+Subject: [PATCH 21/82] arm64: dts: qcom: sm8750: expand the GPU reg range for
+ the A8xx RSCC
+
+The A8xx driver addresses the RSCC through the GPU mapping at offset
+0x50000 (a6xx_gmu.c: gmu->rscc = gpu->mmio + 0x50000), and the recovery
+sequence reaches past 0x60000. With the stock 0x60000 mapping every
+hangcheck recovery died in the RSCC access, leaving the GMU wedged and
+CX unable to collapse ("cx gdsc didn't collapse").
+
+Expand the GPU reg range to 0x6c000, the size upstream A8xx device
+trees use.
+
+Ported from ArmadaOS packages/kernel
+0038a-arm64-dts-qcom-sm8750-map-A8xx-RSCC-registers.patch
+(gitlab.com/armadaproject, original work there is local).
+---
+ arch/arm64/boot/dts/qcom/sm8750.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8750.dtsi b/arch/arm64/boot/dts/qcom/sm8750.dtsi
+index 84656072b138fec29b06e213035c3bd964f50521..95683b43ff2a026c8984314b8f62745ac0dd74dd 100644
+--- a/arch/arm64/boot/dts/qcom/sm8750.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8750.dtsi
+@@ -3740,7 +3740,7 @@ camcc: clock-controller@ade0000 {
+ 
+ 		gpu: gpu@3d00000 {
+ 			compatible = "qcom,adreno-44050000", "qcom,adreno";
+-			reg = <0x0 0x03d00000 0x0 0x60000>,
++			reg = <0x0 0x03d00000 0x0 0x6c000>,
+ 			      <0x0 0x03d9e000 0x0 0x2000>,
+ 			      <0x0 0x03d61000 0x0 0x800>;
+ 			reg-names = "kgsl_3d0_reg_memory",
+-- 
+2.56.0
+

@@ -1,7 +1,7 @@
-From b0c05eb72e10140f87efd0e499ad840e6c3e6975 Mon Sep 17 00:00:00 2001
+From 7d3d3bbeb0dcaaf32257bfe39843cf393c81059f Mon Sep 17 00:00:00 2001
 From: GEEKiDoS <geek_ds@foxmail.com>
 Date: Sat, 12 Sep 2026 18:02:16 +0800
-Subject: [PATCH] arm64: qcom: add Lenovo Legion Tab Y700 Gen4 support
+Subject: [PATCH 01/82] arm64: qcom: add Lenovo Legion Tab Y700 Gen4 support
 
 Enable the SM8750 Lenovo Y700 Gen4 with its NT36536 display and touch,
 Peach wireless, camera sensors and ISP, AW88461 audio, haptics, and
@@ -28,6 +28,8 @@ post-abort display, audio, camera and sensor recovery was tested.
 Bluetooth firmware setup and power-on work, but discovery did not pass.
 
 Signed-off-by: GEEKiDoS <geek_ds@foxmail.com>
+
+Originally authored by GEEKiDoS <geek_ds@foxmail.com> for the Lenovo Legion Y700 Gen4 bring-up.
 ---
  .../devicetree/bindings/arm/qcom.yaml         |    1 +
  .../bindings/clock/qcom,sm8750-gcc.yaml       |    6 +
@@ -55,10 +57,10 @@ Signed-off-by: GEEKiDoS <geek_ds@foxmail.com>
  .../bindings/sound/qcom,q6apm-lpass-dais.yaml |   50 +
  .../bindings/sound/qcom,sm8250.yaml           |    4 +
  .../bindings/usb/snps,dwc3-common.yaml        |   64 +-
- arch/arm64/Kconfig                            |   18 +
+ arch/arm64/Kconfig                            |   16 +
  arch/arm64/boot/dts/qcom/Makefile             |    1 +
  .../boot/dts/qcom/sm8750-lenovo-elden.dts     | 2359 +++++++++++++++++
- arch/arm64/boot/dts/qcom/sm8750.dtsi          |  532 +++-
+ arch/arm64/boot/dts/qcom/sm8750.dtsi          |  527 +++-
  arch/arm64/configs/defconfig                  |   17 +-
  arch/arm64/configs/qcom-battery.config        |    7 +
  arch/arm64/configs/qcom-camera.config         |   13 +
@@ -83,7 +85,7 @@ Signed-off-by: GEEKiDoS <geek_ds@foxmail.com>
  drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c       |    5 +
  drivers/gpu/drm/msm/disp/dpu1/dpu_kms.h       |    1 +
  drivers/gpu/drm/msm/dsi/dsi.h                 |   19 +-
- drivers/gpu/drm/msm/dsi/dsi_host.c            |  592 ++++-
+ drivers/gpu/drm/msm/dsi/dsi_host.c            |  595 ++++-
  drivers/gpu/drm/msm/dsi/dsi_manager.c         |  247 +-
  drivers/gpu/drm/msm/dsi/phy/dsi_phy.c         |   11 +
  drivers/gpu/drm/msm/dsi/phy/dsi_phy.h         |    2 +
@@ -100,7 +102,7 @@ Signed-off-by: GEEKiDoS <geek_ds@foxmail.com>
  drivers/gpu/drm/panel/Kconfig                 |   16 +
  drivers/gpu/drm/panel/Makefile                |    1 +
  drivers/gpu/drm/panel/panel-novatek-nt36536.c |  530 ++++
- drivers/i2c/busses/i2c-qcom-cci.c             |   21 +-
+ drivers/i2c/busses/i2c-qcom-cci.c             |   17 +-
  drivers/input/misc/aw86927.c                  |  331 ++-
  drivers/input/touchscreen/Kconfig             |   13 +
  drivers/input/touchscreen/Makefile            |    1 +
@@ -151,7 +153,7 @@ Signed-off-by: GEEKiDoS <geek_ds@foxmail.com>
  drivers/regulator/wl2868c-regulator.c         |  140 +
  drivers/remoteproc/qcom_q6v5.c                |   54 +-
  drivers/remoteproc/qcom_q6v5.h                |    4 +
- drivers/remoteproc/qcom_q6v5_pas.c            |   18 +-
+ drivers/remoteproc/qcom_q6v5_pas.c            |    8 +-
  drivers/usb/dwc3/core.c                       |  148 +-
  drivers/usb/dwc3/core.h                       |   31 +-
  drivers/usb/dwc3/debugfs.c                    |    4 +
@@ -164,7 +166,7 @@ Signed-off-by: GEEKiDoS <geek_ds@foxmail.com>
  drivers/usb/host/xhci-ext-caps.h              |    1 +
  drivers/usb/host/xhci.h                       |    2 +-
  drivers/usb/roles/class.c                     |   45 +-
- drivers/usb/typec/mux.c                       |    6 +-
+ drivers/usb/typec/mux.c                       |    2 +-
  drivers/usb/typec/ucsi/ucsi.c                 |   53 +-
  drivers/video/backlight/aw99706.c             |   11 +-
  include/drm/drm_mipi_dsi.h                    |    2 +
@@ -179,7 +181,7 @@ Signed-off-by: GEEKiDoS <geek_ds@foxmail.com>
  sound/soc/qcom/qdsp6/q6apm.h                  |    1 -
  sound/soc/qcom/qdsp6/q6prm.h                  |    3 +
  sound/soc/qcom/sc8280xp.c                     |   49 +
- 150 files changed, 15043 insertions(+), 661 deletions(-)
+ 150 files changed, 15034 insertions(+), 648 deletions(-)
  create mode 100644 Documentation/devicetree/bindings/display/panel/novatek,nt36536.yaml
  create mode 100644 Documentation/devicetree/bindings/input/touchscreen/novatek,nt36536-ts.yaml
  create mode 100644 Documentation/devicetree/bindings/media/i2c/galaxycore,gc08a8.yaml
@@ -1811,19 +1813,10 @@ index 6c0b8b6538246adf746fe7ccd6df936131c61444..5e7ec094c708e37c85dd8775d815c724
  ...
 -
 diff --git a/arch/arm64/Kconfig b/arch/arm64/Kconfig
-index b3afe0688919bdb5cb263099d10243ee30062445..056d21a15bb1fb47b17900c423c84666866dd8d8 100644
+index 89b6a7dc6d32defe617f8c3405f52d1e670c1063..253f7f459f8d7665bd2e084864e2cec1e81b9452 100644
 --- a/arch/arm64/Kconfig
 +++ b/arch/arm64/Kconfig
-@@ -2116,6 +2116,8 @@ config ARM64_BTI_KERNEL
- 	depends on !CC_IS_GCC || GCC_VERSION >= 100100
- 	# https://gcc.gnu.org/bugzilla/show_bug.cgi?id=106671
- 	depends on !CC_IS_GCC
-+	# https://github.com/llvm/llvm-project/issues/215547
-+	depends on !CC_IS_CLANG || CLANG_VERSION < 210000
- 	depends on (!FUNCTION_GRAPH_TRACER || DYNAMIC_FTRACE_WITH_ARGS)
- 	help
- 	  Build the kernel with Branch Target Identification annotations
-@@ -2430,6 +2432,22 @@ config ARM64_ACPI_PARKING_PROTOCOL
+@@ -2462,6 +2462,22 @@ config ARM64_ACPI_PARKING_PROTOCOL
  	  protocol even if the corresponding data is present in the ACPI
  	  MADT table.
  
@@ -4224,7 +4217,7 @@ index 0000000000000000000000000000000000000000..cc6090f3b12a09feeb087f8dfd0ac66a
 +	qcom,preserve-boot-mappings;
 +};
 diff --git a/arch/arm64/boot/dts/qcom/sm8750.dtsi b/arch/arm64/boot/dts/qcom/sm8750.dtsi
-index fafed417c66fc2d02d4e6f31da943f281a17b21d..365812563845a0dd74e335b2229465093767ce25 100644
+index c15ad5de0aa87a27e490b7d4b1b199499ccc5887..365812563845a0dd74e335b2229465093767ce25 100644
 --- a/arch/arm64/boot/dts/qcom/sm8750.dtsi
 +++ b/arch/arm64/boot/dts/qcom/sm8750.dtsi
 @@ -8,7 +8,9 @@
@@ -4237,7 +4230,7 @@ index fafed417c66fc2d02d4e6f31da943f281a17b21d..365812563845a0dd74e335b222946509
  #include <dt-bindings/clock/qcom,sm8750-tcsr.h>
  #include <dt-bindings/clock/qcom,sm8750-videocc.h>
  #include <dt-bindings/dma/qcom-gpi.h>
-@@ -667,6 +669,9 @@
+@@ -667,6 +669,9 @@ gcc: clock-controller@100000 {
  			compatible = "qcom,sm8750-gcc";
  			reg = <0x0 0x00100000 0x0 0x1f4200>;
  
@@ -4247,7 +4240,7 @@ index fafed417c66fc2d02d4e6f31da943f281a17b21d..365812563845a0dd74e335b222946509
  			clocks = <&bi_tcxo_div2>,
  				 <0>,
  				 <&sleep_clk>,
-@@ -2893,6 +2898,7 @@
+@@ -2893,6 +2898,7 @@ &mc_virt SLAVE_EBI1 QCOM_ICC_TAG_ALWAYS>,
  
  			dma-coherent;
  			usb-role-switch;
@@ -4255,7 +4248,7 @@ index fafed417c66fc2d02d4e6f31da943f281a17b21d..365812563845a0dd74e335b222946509
  
  			status = "disabled";
  
-@@ -3037,6 +3043,245 @@
+@@ -3037,6 +3043,245 @@ videocc: clock-controller@aaf0000 {
  			#power-domain-cells = <1>;
  		};
  
@@ -4501,7 +4494,7 @@ index fafed417c66fc2d02d4e6f31da943f281a17b21d..365812563845a0dd74e335b222946509
  		mdss: display-subsystem@ae00000 {
  			compatible = "qcom,sm8750-mdss";
  			reg = <0x0 0x0ae00000 0x0 0x1000>;
-@@ -3073,7 +3318,7 @@
+@@ -3073,7 +3318,7 @@ &mc_virt SLAVE_EBI1 QCOM_ICC_TAG_ALWAYS>,
  			mdss_mdp: display-controller@ae01000 {
  				compatible = "qcom,sm8750-dpu";
  				reg = <0x0 0x0ae01000 0x0 0x93000>,
@@ -4510,7 +4503,7 @@ index fafed417c66fc2d02d4e6f31da943f281a17b21d..365812563845a0dd74e335b222946509
  				reg-names = "mdp",
  					    "vbif";
  
-@@ -3485,6 +3730,234 @@
+@@ -3485,6 +3730,234 @@ camcc: clock-controller@ade0000 {
  			#power-domain-cells = <1>;
  		};
  
@@ -4745,7 +4738,7 @@ index fafed417c66fc2d02d4e6f31da943f281a17b21d..365812563845a0dd74e335b222946509
  		pdc: interrupt-controller@b220000 {
  			compatible = "qcom,sm8750-pdc", "qcom,pdc";
  			reg = <0x0 0x0b220000 0x0 0x10000>, <0x0 0x164400f0 0x0 0x64>;
-@@ -5047,6 +5520,44 @@
+@@ -5047,6 +5520,44 @@ tpdm_swao_out: endpoint {
  			};
  		};
  
@@ -4790,26 +4783,7 @@ index fafed417c66fc2d02d4e6f31da943f281a17b21d..365812563845a0dd74e335b222946509
  		apps_smmu: iommu@15000000 {
  			compatible = "qcom,sm8750-smmu-500", "qcom,smmu-500", "arm,mmu-500";
  			reg = <0x0 0x15000000 0x0 0x100000>;
-@@ -5280,8 +5791,8 @@
- 			interconnect-names = "pcie-mem",
- 					     "cpu-pcie";
- 
--			iommu-map = <0x0   &apps_smmu 0x1400 0x1>,
--				    <0x100 &apps_smmu 0x1401 0x1>;
-+			iommu-map = <0x0   &apps_smmu 0x1400 0x0 0x1>,
-+				    <0x100 &apps_smmu 0x1401 0x0 0x1>;
- 
- 			resets = <&gcc GCC_PCIE_0_BCR>;
- 			reset-names = "pci";
-@@ -5445,6 +5956,7 @@
- 			phy-names = "ufsphy";
- 
- 			#reset-cells = <1>;
-+			qcom,ice = <&ice>;
- 
- 			status = "disabled";
- 
-@@ -5714,6 +6226,18 @@
+@@ -5715,6 +6226,18 @@ cpu_scp_lpri1: scp-sram-section@200 {
  			};
  		};
  
@@ -4828,7 +4802,7 @@ index fafed417c66fc2d02d4e6f31da943f281a17b21d..365812563845a0dd74e335b222946509
  		/* cluster0 */
  		pmu@240b3400 {
  			compatible = "qcom,sm8750-cpu-bwmon", "qcom,sdm845-bwmon";
-@@ -5788,6 +6312,8 @@
+@@ -5789,6 +6312,8 @@ pmu@240b7400 {
  					 &mc_virt SLAVE_EBI1 QCOM_ICC_TAG_ACTIVE_ONLY>;
  
  			operating-points-v2 = <&cpu_bwmon_opp_table>;
@@ -4998,7 +4972,7 @@ index 23c05dc7a8f2ac4bbe6a3728fa93f9f2eca22dc4..9238e894659b53ac6c775271ad395416
  	bootmem_init();
  
 diff --git a/drivers/bluetooth/btqca.c b/drivers/bluetooth/btqca.c
-index 10c496eaea2c18dc7db576ac01d35af92c60f088..20dfdaab6bfea06ee5ba2a48725722f28d33be0a 100644
+index 4b0d83858229b13f49bb28fc87cd0e28bbff6f47..fecadf16505421c89d2ec0bb328fe9a5d0c7a25c 100644
 --- a/drivers/bluetooth/btqca.c
 +++ b/drivers/bluetooth/btqca.c
 @@ -478,7 +478,8 @@ static int qca_tlv_check_data(struct hci_dev *hdev,
@@ -5134,7 +5108,7 @@ index 8f3c1b1c77b3de8e7c86578aa3af17aefe99dab3..075ccfbf7deb5d7d2e6b0172772e6190
  
  #if IS_ENABLED(CONFIG_BT_QCA)
 diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
-index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749f1ee4de2 100644
+index 875093e61c68117d2e38891c1691465ce7326a2c..671d1d973b24e377884d4a33b1ff59b763f97466 100644
 --- a/drivers/bluetooth/hci_qca.c
 +++ b/drivers/bluetooth/hci_qca.c
 @@ -1216,7 +1216,6 @@ static int qca_recv_event(struct hci_dev *hdev, struct sk_buff *skb)
@@ -5220,7 +5194,7 @@ index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749
  		soc_name = "wcn7850";
  		break;
  
-@@ -1986,6 +2009,7 @@ retry:
+@@ -1986,6 +2009,7 @@ static int qca_setup(struct hci_uart *hu)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -5228,7 +5202,7 @@ index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749
  		if (qcadev && qcadev->bdaddr_property_broken)
  			hci_set_quirk(hdev, HCI_QUIRK_BDADDR_PROPERTY_BROKEN);
  
-@@ -2002,12 +2026,24 @@ retry:
+@@ -2002,12 +2026,24 @@ static int qca_setup(struct hci_uart *hu)
  
  	/* Setup user speed if needed */
  	speed = qca_get_speed(hu, QCA_OPER_SPEED);
@@ -5254,7 +5228,7 @@ index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749
  	}
  
  	switch (soc_type) {
-@@ -2019,6 +2055,7 @@ retry:
+@@ -2019,6 +2055,7 @@ static int qca_setup(struct hci_uart *hu)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -5284,7 +5258,7 @@ index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749
  static void qca_power_off(struct hci_uart *hu)
  {
  	struct qca_serdev *qcadev;
-@@ -2429,6 +2481,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+@@ -2435,6 +2487,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -5292,7 +5266,7 @@ index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749
  		qcadev->bt_power = devm_kzalloc(&serdev->dev,
  						sizeof(struct qca_power),
  						GFP_KERNEL);
-@@ -2448,6 +2501,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+@@ -2454,6 +2507,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -5300,7 +5274,7 @@ index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749
  		if (!device_property_present(&serdev->dev, "enable-gpios")) {
  			/*
  			 * Backward compatibility with old DT sources. If the
-@@ -2490,7 +2544,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+@@ -2496,7 +2550,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
  		if (!qcadev->bt_en &&
  		    (data->soc_type == QCA_WCN6750 ||
  		     data->soc_type == QCA_WCN6855 ||
@@ -5310,7 +5284,7 @@ index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749
  			power_ctrl_enabled = false;
  
  		qcadev->sw_ctrl = devm_gpiod_get_optional(&serdev->dev, "swctrl",
-@@ -2498,7 +2553,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+@@ -2504,7 +2559,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
  		if (IS_ERR(qcadev->sw_ctrl) &&
  		    (data->soc_type == QCA_WCN6750 ||
  		     data->soc_type == QCA_WCN6855 ||
@@ -5320,7 +5294,7 @@ index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749
  			dev_err(&serdev->dev, "failed to acquire SW_CTRL gpio\n");
  			return PTR_ERR(qcadev->sw_ctrl);
  		}
-@@ -2583,6 +2639,7 @@ static void qca_serdev_remove(struct serdev_device *serdev)
+@@ -2589,6 +2645,7 @@ static void qca_serdev_remove(struct serdev_device *serdev)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -5328,7 +5302,7 @@ index 1222f97800f4a1d33fc0f1c9165ea753bb3119a7..43c24d449649a0b3c077a81c5abd3749
  		if (power->vregs_on)
  			qca_power_off(&qcadev->serdev_hu);
  		break;
-@@ -2785,6 +2842,7 @@ static const struct of_device_id qca_bluetooth_of_match[] = {
+@@ -2791,6 +2848,7 @@ static const struct of_device_id qca_bluetooth_of_match[] = {
  	{ .compatible = "qcom,wcn6750-bt", .data = &qca_soc_data_wcn6750},
  	{ .compatible = "qcom,wcn6855-bt", .data = &qca_soc_data_wcn6855},
  	{ .compatible = "qcom,wcn7850-bt", .data = &qca_soc_data_wcn7850},
@@ -5485,10 +5459,10 @@ index 6cfe90122268a8dea1f9b4db49f2ef03a0af37fc..045595d1cd94e2bf7d056e85e6a8aeed
  	.clks = gcc_sm8750_clocks,
  	.num_clks = ARRAY_SIZE(gcc_sm8750_clocks),
 diff --git a/drivers/clk/qcom/gdsc.c b/drivers/clk/qcom/gdsc.c
-index ee5f86ca50cb77372da9fd51590b846d66274b28..a22cca098bcd0eec1b1dc53703b0c6247e54483b 100644
+index b99d70149af34e75a822e3c2d9e1afb2ad921f03..499e5a348c07c3b7dfe43930709d1bed33bb5800 100644
 --- a/drivers/clk/qcom/gdsc.c
 +++ b/drivers/clk/qcom/gdsc.c
-@@ -140,6 +140,7 @@ static int gdsc_update_collapse_bit(struct gdsc *sc, bool val)
+@@ -147,6 +147,7 @@ static int gdsc_update_collapse_bit(struct gdsc *sc, bool val)
  static int gdsc_toggle_logic(struct gdsc *sc, enum gdsc_status status,
  		bool wait)
  {
@@ -5496,7 +5470,7 @@ index ee5f86ca50cb77372da9fd51590b846d66274b28..a22cca098bcd0eec1b1dc53703b0c624
  	int ret;
  
  	if (status == GDSC_ON && sc->rsupply) {
-@@ -154,6 +155,14 @@ static int gdsc_toggle_logic(struct gdsc *sc, enum gdsc_status status,
+@@ -161,6 +162,14 @@ static int gdsc_toggle_logic(struct gdsc *sc, enum gdsc_status status,
  			goto err_disable_supply;
  	}
  
@@ -5511,7 +5485,7 @@ index ee5f86ca50cb77372da9fd51590b846d66274b28..a22cca098bcd0eec1b1dc53703b0c624
  	ret = gdsc_update_collapse_bit(sc, status == GDSC_OFF);
  
  	/* If disabling votable gdscs, don't poll on status */
-@@ -198,6 +207,9 @@ static int gdsc_toggle_logic(struct gdsc *sc, enum gdsc_status status,
+@@ -205,6 +214,9 @@ static int gdsc_toggle_logic(struct gdsc *sc, enum gdsc_status status,
  
  	return ret;
  
@@ -5521,7 +5495,7 @@ index ee5f86ca50cb77372da9fd51590b846d66274b28..a22cca098bcd0eec1b1dc53703b0c624
  err_disable_supply:
  	if (status == GDSC_ON && sc->rsupply)
  		regulator_disable(sc->rsupply);
-@@ -343,6 +355,13 @@ static int gdsc_disable(struct generic_pm_domain *domain)
+@@ -350,6 +362,13 @@ static int gdsc_disable(struct generic_pm_domain *domain)
  
  	/* Turn off HW trigger mode if supported */
  	if (sc->flags & HW_CTRL) {
@@ -5536,7 +5510,7 @@ index ee5f86ca50cb77372da9fd51590b846d66274b28..a22cca098bcd0eec1b1dc53703b0c624
  		if (ret < 0)
  			return ret;
 diff --git a/drivers/clk/qcom/gdsc.h b/drivers/clk/qcom/gdsc.h
-index 92ff6bcce7b1c18a38b38dfa881b6a4e04f43aba..94a01992a79592eef72c8eb2a7389736014710dd 100644
+index 2f9665b664e606234fcc632c3f6b302a448d06a7..6e7f0a65fbce07783aff95768868544563f53368 100644
 --- a/drivers/clk/qcom/gdsc.h
 +++ b/drivers/clk/qcom/gdsc.h
 @@ -69,6 +69,8 @@ struct gdsc {
@@ -5549,7 +5523,7 @@ index 92ff6bcce7b1c18a38b38dfa881b6a4e04f43aba..94a01992a79592eef72c8eb2a7389736
  	unsigned int			*resets;
  	unsigned int			reset_count;
 diff --git a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
-index 3e6f409d13a2a56e2346e768f160f563323fa936..155d694a729d20f47577c92b2bb1a7ff4d7443d7 100644
+index a98d550b72d0e5f3ecf0607010185feccb3abc26..e0d65fefaeb393996f598fae04efbaaff06f4ba7 100644
 --- a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
 +++ b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
 @@ -2054,6 +2054,272 @@ static const struct adreno_reglist_pipe a810_dyn_pwrup_reglist_regs[] = {
@@ -5955,7 +5929,7 @@ index 3889eb8a542888bb41d65b6e7f3a51bbdef74218..c0772e07fdd76b90cf4ee8a472fdfe8e
  	},
  };
 diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
-index 778e231d496777f7157d54c549c20765afb4488f..081be4651796bbf9e5abd9a7fee9fc437d627d02 100644
+index 1f20695f81e35cc0868d981b89c4a2dd38409799..58bbd253d3f17aca82b80cb6a765c4e97e87e544 100644
 --- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
 +++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
 @@ -17,6 +17,7 @@
@@ -5966,7 +5940,7 @@ index 778e231d496777f7157d54c549c20765afb4488f..081be4651796bbf9e5abd9a7fee9fc43
  
  #include "msm_drv.h"
  #include "dpu_kms.h"
-@@ -1965,27 +1966,57 @@ int dpu_encoder_vsync_time(struct drm_encoder *drm_enc, ktime_t *wakeup_time)
+@@ -1964,27 +1965,57 @@ int dpu_encoder_vsync_time(struct drm_encoder *drm_enc, ktime_t *wakeup_time)
  
  static u32
  dpu_encoder_dsc_initial_line_calc(struct drm_dsc_config *dsc,
@@ -6043,7 +6017,7 @@ index 778e231d496777f7157d54c549c20765afb4488f..081be4651796bbf9e5abd9a7fee9fc43
  }
  
  static void dpu_encoder_dsc_pipe_cfg(struct dpu_hw_ctl *ctl,
-@@ -2053,7 +2084,8 @@ static void dpu_encoder_prep_dsc(struct dpu_encoder_virt *dpu_enc,
+@@ -2052,7 +2083,8 @@ static void dpu_encoder_prep_dsc(struct dpu_encoder_virt *dpu_enc,
  	intf_ip_w = this_frame_slices * dsc->slice_width;
  
  	enc_ip_w = intf_ip_w / num_dsc;
@@ -6252,7 +6226,7 @@ index 93c028a122f3a59b1632da76472e0a3e781c6ae8..199ec771293bc879437210277cd82649
  					u32 dma_base, u32 len);
  int msm_dsi_host_enable(struct mipi_dsi_host *host);
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
-index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b214bf0179 100644
+index 89face2670187536850cea1c3143545f95bda3d7..5d7171e9ded1b7efcc87109b9a8bfc21e9861575 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_host.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
 @@ -30,6 +30,7 @@
@@ -6263,7 +6237,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  #include "phy/dsi_phy.h"
  
  #define DSI_RESET_TOGGLE_DELAY_MS 20
-@@ -127,11 +128,17 @@ struct msm_dsi_host {
+@@ -127,11 +128,18 @@ struct msm_dsi_host {
  	struct clk *pixel_src_clk;
  	struct clk *dsi_pll_byte_clk;
  	struct clk *dsi_pll_pixel_clk;
@@ -6271,7 +6245,8 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
 +	struct clk *pixel_src_parent;
  
  	unsigned long byte_clk_rate;
- 	unsigned long byte_intf_clk_rate;
+ 	bool byte_intf_clk_div_2;
++	unsigned long byte_intf_clk_rate;
  	unsigned long pixel_clk_rate;
  	unsigned long esc_clk_rate;
 +	unsigned long link_byte_rate;
@@ -6281,7 +6256,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	/* DSI v2 specific clocks */
  	struct clk *src_clk;
-@@ -153,6 +160,7 @@ struct msm_dsi_host {
+@@ -153,6 +161,7 @@ struct msm_dsi_host {
  	/* DSI 6G TX buffer*/
  	struct drm_gem_object *tx_gem_obj;
  	struct drm_gpuvm *vm;
@@ -6289,7 +6264,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	/* DSI v2 TX buffer */
  	void *tx_buf;
-@@ -166,6 +174,7 @@ struct msm_dsi_host {
+@@ -166,6 +175,7 @@ struct msm_dsi_host {
  
  	struct drm_display_mode *mode;
  	struct drm_dsc_config *dsc;
@@ -6297,7 +6272,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	/* connected device info */
  	unsigned int channel;
-@@ -181,10 +190,16 @@ struct msm_dsi_host {
+@@ -181,10 +191,16 @@ struct msm_dsi_host {
  	bool cphy_mode;
  
  	u32 dma_cmd_ctrl_restore;
@@ -6314,7 +6289,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	int irq;
  };
  
-@@ -345,7 +360,9 @@ static int dsi_clk_init(struct msm_dsi_host *msm_host)
+@@ -345,7 +361,9 @@ static int dsi_clk_init(struct msm_dsi_host *msm_host)
  				     "%s: can't find dsi_esc clock\n",
  				     __func__);
  
@@ -6325,7 +6300,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  		ret = cfg_hnd->ops->clk_init_ver(msm_host);
  
  	return ret;
-@@ -361,6 +378,7 @@ int msm_dsi_runtime_suspend(struct device *dev)
+@@ -361,6 +379,7 @@ int msm_dsi_runtime_suspend(struct device *dev)
  	if (!msm_host->cfg_hnd)
  		return 0;
  
@@ -6333,13 +6308,15 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	clk_bulk_disable_unprepare(msm_host->num_bus_clks, msm_host->bus_clks);
  
  	return 0;
-@@ -381,12 +399,13 @@ int msm_dsi_runtime_resume(struct device *dev)
+@@ -381,6 +400,7 @@ int msm_dsi_runtime_resume(struct device *dev)
  
  int dsi_link_clk_set_rate_6g(struct msm_dsi_host *msm_host)
  {
 +	struct device *dev = &msm_host->pdev->dev;
+ 	unsigned long byte_intf_clk_rate;
+ 	long rounded_byte_clk_rate;
  	int ret;
- 
+@@ -398,7 +418,7 @@ int dsi_link_clk_set_rate_6g(struct msm_dsi_host *msm_host)
  	DBG("Set clk rates: pclk=%lu, byteclk=%lu",
  	    msm_host->pixel_clk_rate, msm_host->byte_clk_rate);
  
@@ -6348,7 +6325,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  				  msm_host->byte_clk_rate);
  	if (ret) {
  		pr_err("%s: dev_pm_opp_set_rate failed %d\n", __func__, ret);
-@@ -416,17 +435,37 @@ int dsi_link_clk_set_rate_6g_v2_9(struct msm_dsi_host *msm_host)
+@@ -432,17 +452,37 @@ int dsi_link_clk_set_rate_6g_v2_9(struct msm_dsi_host *msm_host)
  	struct device *dev = &msm_host->pdev->dev;
  	int ret;
  
@@ -6389,25 +6366,16 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	return dsi_link_clk_set_rate_6g(msm_host);
  }
-@@ -549,8 +588,6 @@ error:
- 
- void dsi_link_clk_disable_6g(struct msm_dsi_host *msm_host)
- {
--	/* Drop the performance state vote */
--	dev_pm_opp_set_rate(&msm_host->pdev->dev, 0);
- 	clk_disable_unprepare(msm_host->esc_clk);
- 	clk_disable_unprepare(msm_host->pixel_clk);
- 	clk_disable_unprepare(msm_host->byte_intf_clk);
-@@ -740,10 +777,48 @@ static void dsi_intr_ctrl(struct msm_dsi_host *msm_host, u32 mask, int enable)
+@@ -754,10 +794,48 @@ static void dsi_intr_ctrl(struct msm_dsi_host *msm_host, u32 mask, int enable)
  
  	DBG("intr=%x enable=%d", intr, enable);
  
 +	if (READ_ONCE(msm_host->bonded_polling))
 +		intr &= ~DSI_IRQ_CMD_DMA_DONE;
- 	dsi_write(msm_host, REG_DSI_INTR_CTRL, intr);
- 	spin_unlock_irqrestore(&msm_host->intr_lock, flags);
- }
- 
++	dsi_write(msm_host, REG_DSI_INTR_CTRL, intr);
++	spin_unlock_irqrestore(&msm_host->intr_lock, flags);
++}
++
 +#define DSI_IRQ_ALL_MASKS \
 +	(DSI_IRQ_MASK_CMD_DMA_DONE | DSI_IRQ_MASK_CMD_MDP_DONE | \
 +	 DSI_IRQ_MASK_VIDEO_DONE | DSI_IRQ_MASK_BTA_DONE | DSI_IRQ_MASK_ERROR)
@@ -6431,10 +6399,10 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
 +		intr &= ~DSI_IRQ_MASK_CMD_DMA_DONE;
 +	if (clear)
 +		intr |= DSI_IRQ_CMD_DMA_DONE | DSI_IRQ_BTA_DONE;
-+	dsi_write(msm_host, REG_DSI_INTR_CTRL, intr);
-+	spin_unlock_irqrestore(&msm_host->intr_lock, flags);
-+}
-+
+ 	dsi_write(msm_host, REG_DSI_INTR_CTRL, intr);
+ 	spin_unlock_irqrestore(&msm_host->intr_lock, flags);
+ }
+ 
 +static void dsi_intr_masks_restore(struct msm_dsi_host *msm_host, u32 masks)
 +{
 +	unsigned long flags;
@@ -6447,7 +6415,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  static inline enum dsi_traffic_mode dsi_get_traffic_mode(const u32 mode_flags)
  {
  	if (mode_flags & MIPI_DSI_MODE_VIDEO_BURST)
-@@ -875,8 +950,11 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+@@ -889,8 +967,11 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
  		data |= DSI_TRIG_CTRL_BLOCK_DMA_WITHIN_FRAME;
  	dsi_write(msm_host, REG_DSI_TRIG_CTRL, data);
  
@@ -6461,7 +6429,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	dsi_write(msm_host, REG_DSI_CLKOUT_TIMING_CTRL, data);
  
  	if ((cfg_hnd->major == MSM_DSI_VER_MAJOR_6G) &&
-@@ -938,17 +1016,10 @@ static void dsi_update_dsc_timing(struct msm_dsi_host *msm_host, bool is_cmd_mod
+@@ -952,17 +1033,10 @@ static void dsi_update_dsc_timing(struct msm_dsi_host *msm_host, bool is_cmd_mod
  	slice_per_intf = dsc->slice_count;
  
  	total_bytes_per_intf = dsc->slice_chunk_size * slice_per_intf;
@@ -6481,7 +6449,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	if (is_cmd_mode) /* packet data type */
  		reg = DSI_COMMAND_COMPRESSION_MODE_CTRL_STREAM0_DATATYPE(MIPI_DSI_DCS_LONG_WRITE);
-@@ -1104,12 +1175,8 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
+@@ -1118,12 +1192,8 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
  		else
  			/*
  			 * When DSC is enabled, WC = slice_chunk_size * slice_per_pkt + 1.
@@ -6495,7 +6463,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  		dsi_write(msm_host, REG_DSI_CMD_MDP_STREAM0_CTRL,
  			DSI_CMD_MDP_STREAM0_CTRL_WORD_COUNT(wc) |
-@@ -1124,10 +1191,42 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
+@@ -1138,10 +1208,42 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
  	}
  }
  
@@ -6538,7 +6506,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	ctrl = dsi_read(msm_host, REG_DSI_CTRL);
  
  	if (ctrl & DSI_CTRL_ENABLE) {
-@@ -1254,6 +1353,7 @@ int dsi_tx_buf_alloc_6g(struct msm_dsi_host *msm_host, int size)
+@@ -1268,6 +1370,7 @@ int dsi_tx_buf_alloc_6g(struct msm_dsi_host *msm_host, int size)
  	}
  
  	msm_gem_object_set_name(msm_host->tx_gem_obj, "tx_gem");
@@ -6546,7 +6514,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	msm_host->tx_size = msm_host->tx_gem_obj->size;
  
-@@ -1293,6 +1393,7 @@ void msm_dsi_tx_buf_free(struct mipi_dsi_host *host)
+@@ -1307,6 +1410,7 @@ void msm_dsi_tx_buf_free(struct mipi_dsi_host *host)
  		drm_gpuvm_put(msm_host->vm);
  		msm_host->tx_gem_obj = NULL;
  		msm_host->vm = NULL;
@@ -6554,7 +6522,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	}
  
  	if (msm_host->tx_buf)
-@@ -1440,7 +1541,7 @@ static int dsi_cmd_dma_tx(struct msm_dsi_host *msm_host, int len)
+@@ -1454,7 +1558,7 @@ static int dsi_cmd_dma_tx(struct msm_dsi_host *msm_host, int len)
  	const struct msm_dsi_cfg_handler *cfg_hnd = msm_host->cfg_hnd;
  	int ret;
  	uint64_t dma_base;
@@ -6563,7 +6531,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	ret = cfg_hnd->ops->dma_base_get(msm_host, &dma_base);
  	if (ret) {
-@@ -1454,7 +1555,9 @@ static int dsi_cmd_dma_tx(struct msm_dsi_host *msm_host, int len)
+@@ -1468,7 +1572,9 @@ static int dsi_cmd_dma_tx(struct msm_dsi_host *msm_host, int len)
  
  	triggered = msm_dsi_manager_cmd_xfer_trigger(
  						msm_host->id, dma_base, len);
@@ -6574,7 +6542,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  		ret = wait_for_completion_timeout(&msm_host->dma_comp,
  					msecs_to_jiffies(200));
  		DBG("ret=%d", ret);
-@@ -1568,6 +1671,9 @@ static void dsi_err_worker(struct work_struct *work)
+@@ -1582,6 +1688,9 @@ static void dsi_err_worker(struct work_struct *work)
  		container_of(work, struct msm_dsi_host, err_work);
  	u32 status = msm_host->err_work_state;
  
@@ -6584,7 +6552,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	pr_err_ratelimited("%s: status=%x\n", __func__, status);
  	if (status & DSI_ERR_STATE_MDP_FIFO_UNDERFLOW)
  		dsi_sw_reset(msm_host);
-@@ -1680,15 +1786,26 @@ static void dsi_error(struct msm_dsi_host *msm_host)
+@@ -1694,15 +1803,26 @@ static void dsi_error(struct msm_dsi_host *msm_host)
  static irqreturn_t dsi_host_irq(int irq, void *ptr)
  {
  	struct msm_dsi_host *msm_host = ptr;
@@ -6614,7 +6582,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	spin_unlock_irqrestore(&msm_host->intr_lock, flags);
  
  	DBG("isr=0x%x, id=%d", isr, msm_host->id);
-@@ -1718,8 +1835,13 @@ static int dsi_host_attach(struct mipi_dsi_host *host,
+@@ -1732,8 +1852,13 @@ static int dsi_host_attach(struct mipi_dsi_host *host,
  	msm_host->lanes = dsi->lanes;
  	msm_host->format = dsi->format;
  	msm_host->mode_flags = dsi->mode_flags;
@@ -6629,7 +6597,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	if (msm_host->format == MIPI_DSI_FMT_RGB101010) {
  		if (!msm_dsi_host_version_geq(msm_host, MSM_DSI_VER_MAJOR_6G,
-@@ -1866,8 +1988,36 @@ static int dsi_host_parse_lane_data(struct msm_dsi_host *msm_host,
+@@ -1880,8 +2005,36 @@ static int dsi_host_parse_lane_data(struct msm_dsi_host *msm_host,
  	return -EINVAL;
  }
  
@@ -6666,7 +6634,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	int ret;
  
  	if (dsc->bits_per_pixel & 0xf) {
-@@ -1899,13 +2049,25 @@ static int dsi_populate_dsc_params(struct msm_dsi_host *msm_host, struct drm_dsc
+@@ -1913,13 +2066,25 @@ static int dsi_populate_dsc_params(struct msm_dsi_host *msm_host, struct drm_dsc
  	drm_dsc_set_const_params(dsc);
  	drm_dsc_set_rc_buf_thresh(dsc);
  
@@ -6694,7 +6662,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	dsc->initial_scale_value = drm_dsc_initial_scale_value(dsc);
  	dsc->line_buf_depth = dsc->bits_per_component + 1;
  
-@@ -2153,11 +2315,324 @@ void msm_dsi_host_unregister(struct mipi_dsi_host *host)
+@@ -2167,11 +2332,324 @@ void msm_dsi_host_unregister(struct mipi_dsi_host *host)
  	}
  }
  
@@ -7019,7 +6987,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	/* TODO: make sure dsi_cmd_mdp is idle.
  	 * Since DSI6G v1.2.0, we can set DSI_TRIG_CTRL.BLOCK_DMA_WITHIN_FRAME
-@@ -2169,9 +2644,17 @@ int msm_dsi_host_xfer_prepare(struct mipi_dsi_host *host,
+@@ -2183,9 +2661,17 @@ int msm_dsi_host_xfer_prepare(struct mipi_dsi_host *host,
  	 * mdss interrupt is generated in mdp core clock domain
  	 * mdp clock need to be enabled to receive dsi interrupt
  	 */
@@ -7040,7 +7008,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  
  	/* TODO: vote for bus bandwidth */
  
-@@ -2186,6 +2669,10 @@ int msm_dsi_host_xfer_prepare(struct mipi_dsi_host *host,
+@@ -2200,6 +2686,10 @@ int msm_dsi_host_xfer_prepare(struct mipi_dsi_host *host,
  	dsi_intr_ctrl(msm_host, DSI_IRQ_MASK_CMD_DMA_DONE, 1);
  
  	return 0;
@@ -7051,7 +7019,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  }
  
  void msm_dsi_host_xfer_restore(struct mipi_dsi_host *host,
-@@ -2352,6 +2839,21 @@ int msm_dsi_host_cmd_rx(struct mipi_dsi_host *host,
+@@ -2366,6 +2856,21 @@ int msm_dsi_host_cmd_rx(struct mipi_dsi_host *host,
  	return ret;
  }
  
@@ -7073,19 +7041,23 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  void msm_dsi_host_cmd_xfer_commit(struct mipi_dsi_host *host, u32 dma_base,
  				  u32 len)
  {
-@@ -2490,6 +2992,11 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
- 		goto unlock_ret;
- 	}
+@@ -2506,6 +3011,15 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
+ 
+ 	msm_host->byte_intf_clk_div_2 = phy_shared_timings->byte_intf_clk_div_2;
  
 +	if (of_device_is_compatible(msm_host->pdev->dev.of_node, "qcom,sm8750-dsi-ctrl")) {
 +		msm_host->dma_submit_seq = 0;
 +		msm_host->dma_done_seq = 0;
 +	}
 +
- 	msm_host->byte_intf_clk_rate = msm_host->byte_clk_rate;
- 	if (phy_shared_timings->byte_intf_clk_div_2)
- 		msm_host->byte_intf_clk_rate /= 2;
-@@ -2505,7 +3012,11 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
++	msm_host->byte_intf_clk_rate = msm_host->byte_clk_rate;
++	if (phy_shared_timings->byte_intf_clk_div_2)
++		msm_host->byte_intf_clk_rate /= 2;
++
+ 	msm_dsi_sfpb_config(msm_host, true);
+ 
+ 	ret = regulator_bulk_enable(msm_host->cfg_hnd->cfg->num_regulators,
+@@ -2517,7 +3031,11 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
  	}
  
  	pm_runtime_get_sync(&msm_host->pdev->dev);
@@ -7098,7 +7070,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	if (!ret)
  		ret = cfg_hnd->ops->link_clk_enable(msm_host);
  	if (ret) {
-@@ -2525,6 +3036,10 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
+@@ -2537,6 +3055,10 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
  	dsi_sw_reset(msm_host);
  	dsi_ctrl_enable(msm_host, phy_shared_timings, phy);
  
@@ -7109,7 +7081,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	msm_host->power_on = true;
  	mutex_unlock(&msm_host->dev_mutex);
  
-@@ -2547,6 +3062,7 @@ int msm_dsi_host_power_off(struct mipi_dsi_host *host)
+@@ -2559,6 +3081,7 @@ int msm_dsi_host_power_off(struct mipi_dsi_host *host)
  	const struct msm_dsi_cfg_handler *cfg_hnd = msm_host->cfg_hnd;
  
  	mutex_lock(&msm_host->dev_mutex);
@@ -7117,7 +7089,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	if (!msm_host->power_on) {
  		DBG("dsi host already off");
  		goto unlock_ret;
-@@ -2556,6 +3072,11 @@ int msm_dsi_host_power_off(struct mipi_dsi_host *host)
+@@ -2568,6 +3091,11 @@ int msm_dsi_host_power_off(struct mipi_dsi_host *host)
  
  	pinctrl_pm_select_sleep_state(&msm_host->pdev->dev);
  
@@ -7129,7 +7101,7 @@ index 982abaaac00d538d6bbfcdb2eaf80c3adcc265ef..3197d4ea15ad809946855183bd58f1b2
  	cfg_hnd->ops->link_clk_disable(msm_host);
  	pm_runtime_put(&msm_host->pdev->dev);
  
-@@ -2578,6 +3099,7 @@ int msm_dsi_host_set_display_mode(struct mipi_dsi_host *host,
+@@ -2590,6 +3118,7 @@ int msm_dsi_host_set_display_mode(struct mipi_dsi_host *host,
  {
  	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
  
@@ -7236,7 +7208,7 @@ index 46faeaae9d94a5d732ad59d2cea85c46792ab695..246ce37ee389ce3d1e808c1af3e74dab
  	ret = msm_dsi_host_enable(host);
  	if (ret) {
  		pr_err("%s: enable host %d failed, %d\n", __func__, id, ret);
-@@ -318,6 +353,53 @@ host_en_fail:
+@@ -318,6 +353,53 @@ static void dsi_mgr_bridge_pre_enable(struct drm_bridge *bridge)
  	dsi_mgr_bridge_power_off(bridge);
  }
  
@@ -7553,10 +7525,10 @@ index 1fb3899b88bf2638ff4075fffa867a3d33a0fac1..c506df430095b718f415feabe83de5b9
  	if (IS_ERR(phy->base))
  		return dev_err_probe(dev, PTR_ERR(phy->base),
 diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
-index 21a59d66e8dc5568cbb66eca4fea787228360d74..3e7fd309b1a440996e85b46e6fcae1443561dc09 100644
+index f5d3e806f8fd5146601e2a46fd38992c0ff1e21b..74c9a8828eb71dafba926f59c729e8050093cafc 100644
 --- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
 +++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
-@@ -115,6 +115,8 @@ struct msm_dsi_phy {
+@@ -116,6 +116,8 @@ struct msm_dsi_phy {
  	enum msm_dsi_phy_usecase usecase;
  	bool regulator_ldo_mode;
  	bool cphy_mode;
@@ -7566,7 +7538,7 @@ index 21a59d66e8dc5568cbb66eca4fea787228360d74..3e7fd309b1a440996e85b46e6fcae144
  	struct clk_hw *vco_hw;
  	bool pll_on;
 diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
-index 984a66085dfbf86c99292a9a26685bc7db02a5c8..6a7278dc3e4891050d9636815111dff2666d26c5 100644
+index 5d805a797abdb1e0930e79d978a1e4c4ebb94058..1fc3b4f0c0ba9f1f193e3d76d7432daa73afc941 100644
 --- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
 +++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
 @@ -8,6 +8,7 @@
@@ -7616,7 +7588,7 @@ index 984a66085dfbf86c99292a9a26685bc7db02a5c8..6a7278dc3e4891050d9636815111dff2
  	dsi_pll_disable_pll_bias(pll_7nm);
  	/* flush, ensure all register writes are done*/
  	wmb();
-@@ -532,7 +552,14 @@ static int dsi_pll_7nm_vco_prepare(struct clk_hw *hw)
+@@ -535,7 +555,14 @@ static int dsi_pll_7nm_vco_prepare(struct clk_hw *hw)
  	if (pll_7nm->slave)
  		writel(0x1, pll_7nm->slave->phy->base + REG_DSI_7nm_PHY_CMN_RBUF_CTRL);
  
@@ -7631,7 +7603,7 @@ index 984a66085dfbf86c99292a9a26685bc7db02a5c8..6a7278dc3e4891050d9636815111dff2
  	return rc;
  }
  
-@@ -811,10 +838,24 @@ static int pll_7nm_register(struct dsi_pll_7nm *pll_7nm, struct clk_hw **provide
+@@ -814,10 +841,24 @@ static int pll_7nm_register(struct dsi_pll_7nm *pll_7nm, struct clk_hw **provide
  	 * don't register a pclk_mux clock and just use post_out_div instead
  	 */
  	if (pll_7nm->phy->cphy_mode) {
@@ -7660,7 +7632,7 @@ index 984a66085dfbf86c99292a9a26685bc7db02a5c8..6a7278dc3e4891050d9636815111dff2
  	} else {
  		snprintf(clk_name, sizeof(clk_name), "dsi%d_pclk_mux", pll_7nm->phy->id);
  
-@@ -1023,9 +1064,16 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
+@@ -1029,9 +1070,16 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
  
  	if ((phy->cfg->quirks & DSI_PHY_7NM_QUIRK_V7_2)) {
  		if (phy->cphy_mode) {
@@ -7680,7 +7652,7 @@ index 984a66085dfbf86c99292a9a26685bc7db02a5c8..6a7278dc3e4891050d9636815111dff2
  			glbl_rescode_top_ctrl = 0x3d;
  			glbl_rescode_bot_ctrl = 0x38;
  		} else {
-@@ -1145,17 +1193,33 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
+@@ -1154,17 +1202,33 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
  
  	/* DSI PHY timings */
  	if (phy->cphy_mode) {
@@ -7822,10 +7794,10 @@ index efd3d3c9a4490cb232331732bf899e23cb2f6d22..3df6910fbee9e6613e688d37b87d3892
  {
  	struct msm_drm_private *priv = obj->dev->dev_private;
 diff --git a/drivers/gpu/drm/msm/msm_gem.h b/drivers/gpu/drm/msm/msm_gem.h
-index 762e546d25ef35ce5f3961a6c26110a62f2c8689..3e2dcd6fb5f7c063ee547b63378c7493cf976d71 100644
+index 43a938e8f2880e109f15fd954c1daad8858fa07f..2e3d0b1510672df433e6ad97a9c3575d56e365c6 100644
 --- a/drivers/gpu/drm/msm/msm_gem.h
 +++ b/drivers/gpu/drm/msm/msm_gem.h
-@@ -104,6 +104,9 @@ struct msm_gem_vm {
+@@ -107,6 +107,9 @@ struct msm_gem_vm {
  	 */
  	struct drm_mm mm;
  
@@ -7835,7 +7807,7 @@ index 762e546d25ef35ce5f3961a6c26110a62f2c8689..3e2dcd6fb5f7c063ee547b63378c7493
  	/** @mmu: The mmu object which manages the pgtables */
  	struct msm_mmu *mmu;
  
-@@ -156,6 +159,7 @@ struct msm_gem_vm {
+@@ -159,6 +162,7 @@ struct msm_gem_vm {
  struct drm_gpuvm *
  msm_gem_vm_create(struct drm_device *drm, struct msm_mmu *mmu, const char *name,
  		  u64 va_start, u64 va_size, bool managed);
@@ -7843,7 +7815,7 @@ index 762e546d25ef35ce5f3961a6c26110a62f2c8689..3e2dcd6fb5f7c063ee547b63378c7493
  
  void msm_gem_vm_close(struct drm_gpuvm *gpuvm);
  void msm_gem_vm_unusable(struct drm_gpuvm *gpuvm);
-@@ -261,6 +265,8 @@ struct msm_gem_object {
+@@ -264,6 +268,8 @@ struct msm_gem_object {
  
  void msm_gem_vma_get(struct drm_gem_object *obj);
  void msm_gem_vma_put(struct drm_gem_object *obj);
@@ -7853,7 +7825,7 @@ index 762e546d25ef35ce5f3961a6c26110a62f2c8689..3e2dcd6fb5f7c063ee547b63378c7493
  int msm_gem_prot(struct drm_gem_object *obj);
  int msm_gem_pin_vma_locked(struct drm_gem_object *obj, struct drm_gpuva *vma);
 diff --git a/drivers/gpu/drm/msm/msm_gem_vma.c b/drivers/gpu/drm/msm/msm_gem_vma.c
-index c4cfe036066b75079a24885f4395158f22234405..6a866fc743952bdc6c3234032d008916be0fe2cb 100644
+index 2e16f3ebcf3fdb746cb6c191d0b83a4a9f6370a0..e9f7ecb1ca47541e9cd72e9e5441b34d371a17af 100644
 --- a/drivers/gpu/drm/msm/msm_gem_vma.c
 +++ b/drivers/gpu/drm/msm/msm_gem_vma.c
 @@ -160,6 +160,8 @@ msm_gem_vm_free(struct drm_gpuvm *gpuvm)
@@ -7865,7 +7837,7 @@ index c4cfe036066b75079a24885f4395158f22234405..6a866fc743952bdc6c3234032d008916
  	drm_mm_takedown(&vm->mm);
  	if (vm->mmu)
  		vm->mmu->funcs->destroy(vm->mmu);
-@@ -892,6 +894,19 @@ err_free_vm:
+@@ -894,6 +896,19 @@ msm_gem_vm_create(struct drm_device *drm, struct msm_mmu *mmu, const char *name,
  	return ERR_PTR(ret);
  }
  
@@ -8807,10 +8779,10 @@ index 0000000000000000000000000000000000000000..eecda2f3b8ffb7d80720cd1032ebe13b
 +MODULE_DESCRIPTION("Novatek NT36536 DriverIC panels driver");
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/i2c/busses/i2c-qcom-cci.c b/drivers/i2c/busses/i2c-qcom-cci.c
-index bdeda3979c4814b5cdb463734b8361da7fffa879..30750d11f51965207d8c3688d456c6372c8b1fcd 100644
+index bd70c6bae5dc685435bf2ad031cf7a11ec60ab4f..25864c49b1fbbbe1702539dc17b5ab1ede00922f 100644
 --- a/drivers/i2c/busses/i2c-qcom-cci.c
 +++ b/drivers/i2c/busses/i2c-qcom-cci.c
-@@ -631,18 +631,31 @@ disable_clocks:
+@@ -634,14 +634,27 @@ static int cci_probe(struct platform_device *pdev)
  static void cci_remove(struct platform_device *pdev)
  {
  	struct cci *cci = platform_get_drvdata(pdev);
@@ -8826,23 +8798,17 @@ index bdeda3979c4814b5cdb463734b8361da7fffa879..30750d11f51965207d8c3688d456c637
  	for (i = 0; i < cci->data->num_masters; i++) {
  		if (cci->master[i].cci) {
  			i2c_del_adapter(&cci->master[i].adap);
- 			of_node_put(cci->master[i].adap.dev.of_node);
 -			cci_halt(cci, i);
 +			if (ret >= 0)
 +				cci_halt(cci, i);
  		}
  	}
- 
--	pm_runtime_disable(&pdev->dev);
--	pm_runtime_set_suspended(&pdev->dev);
++
 +	disable_irq(cci->irq);
-+	pm_runtime_disable(dev);
-+	pm_runtime_dont_use_autosuspend(dev);
 +	if (ret >= 0) {
 +		cci_disable_clocks(cci);
 +		pm_runtime_put_noidle(dev);
 +	}
-+	pm_runtime_set_suspended(dev);
  }
  
  static const struct cci_data cci_v1_data = {
@@ -10589,10 +10555,10 @@ index 26d2e33cd328b8278888585fc07a31485d9397e2..297eff9b19c7646767c1b3af2399ad57
  
  	void __iomem			*base;
 diff --git a/drivers/iommu/dma-iommu.c b/drivers/iommu/dma-iommu.c
-index 9abaec0703efb4a58d2e50fad70328205d9eee7f..03cdbbae1fb2f809cd74c78a1992d1defcb78aaa 100644
+index 5f901b4baf216038cd29ef94670dda2db5f8540e..70002ab68bd881c89966019280f7b492206115fa 100644
 --- a/drivers/iommu/dma-iommu.c
 +++ b/drivers/iommu/dma-iommu.c
-@@ -2196,6 +2196,44 @@ static struct list_head *cookie_msi_pages(const struct iommu_domain *domain)
+@@ -2199,6 +2199,44 @@ static struct list_head *cookie_msi_pages(const struct iommu_domain *domain)
  	}
  }
  
@@ -10637,14 +10603,20 @@ index 9abaec0703efb4a58d2e50fad70328205d9eee7f..03cdbbae1fb2f809cd74c78a1992d1de
  static struct iommu_dma_msi_page *iommu_dma_get_msi_page(struct device *dev,
  		phys_addr_t msi_addr, struct iommu_domain *domain)
  {
-@@ -2204,17 +2242,38 @@ static struct iommu_dma_msi_page *iommu_dma_get_msi_page(struct device *dev,
- 	dma_addr_t iova;
+@@ -2208,6 +2246,9 @@ static struct iommu_dma_msi_page *iommu_dma_get_msi_page(struct device *dev,
  	int prot = IOMMU_WRITE | IOMMU_NOEXEC | IOMMU_MMIO;
  	size_t size = cookie_msi_granule(domain);
+ 	static DEFINE_MUTEX(msi_prepare_lock);
 +	bool fixed_iova = false;
 +	u64 fixed_address;
 +	bool needs_fixed_iova;
-+
+ 
+ 	/*
+ 	 * Normally a device's default domain is only ever attached to that
+@@ -2221,16 +2262,34 @@ static struct iommu_dma_msi_page *iommu_dma_get_msi_page(struct device *dev,
+ 	 */
+ 	guard(mutex)(&msi_prepare_lock);
+ 
 +	needs_fixed_iova = of_property_present(dev->of_node, "qcom,msi-iova");
 +	if (needs_fixed_iova &&
 +	    (of_property_read_u64(dev->of_node, "qcom,msi-iova", &fixed_address) ||
@@ -10652,7 +10624,7 @@ index 9abaec0703efb4a58d2e50fad70328205d9eee7f..03cdbbae1fb2f809cd74c78a1992d1de
 +		dev_err(dev, "invalid fixed MSI IOVA\n");
 +		return NULL;
 +	}
- 
++
  	msi_addr &= ~(phys_addr_t)(size - 1);
 -	list_for_each_entry(msi_page, msi_page_list, list)
 -		if (msi_page->phys == msi_addr)
@@ -10680,7 +10652,7 @@ index 9abaec0703efb4a58d2e50fad70328205d9eee7f..03cdbbae1fb2f809cd74c78a1992d1de
  	if (!iova)
  		goto out_free_page;
  
-@@ -2228,7 +2287,11 @@ static struct iommu_dma_msi_page *iommu_dma_get_msi_page(struct device *dev,
+@@ -2244,7 +2303,11 @@ static struct iommu_dma_msi_page *iommu_dma_get_msi_page(struct device *dev,
  	return msi_page;
  
  out_free_iova:
@@ -14990,7 +14962,7 @@ index 0852eb6f13154cfae7147ce39d22de64d14a5cba..ee9ffd0432cd289ddd0ccb459cd18a8c
  	video_device_pipeline_stop(vdev);
  
  flush_buffers:
-@@ -300,35 +342,9 @@ flush_buffers:
+@@ -300,35 +342,9 @@ static int video_start_streaming(struct vb2_queue *q, unsigned int count)
  static void video_stop_streaming(struct vb2_queue *q)
  {
  	struct camss_video *video = vb2_get_drv_priv(q);
@@ -15484,7 +15456,7 @@ index 93d691c8ac63b2a47dbb234856b627d8911a1851..6a17ec027d47fd7096ec710903b53a9d
  		      int port_id, bool is_clear);
  
 diff --git a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
-index e87165e4f4b33946d169ac15d9bfba72244be243..e8cd744e3b512fa701edd0182971ee90cfbc012c 100644
+index 992602965fb494f3608fe2c4d1670b99b7daae4d..7158c237727ad1db727727564dc8602c7cb3c724 100644
 --- a/drivers/net/wireless/ath/ath12k/core.c
 +++ b/drivers/net/wireless/ath/ath12k/core.c
 @@ -533,6 +533,9 @@ int ath12k_core_fetch_bdf(struct ath12k_base *ab, struct ath12k_board_data *bd)
@@ -15552,10 +15524,10 @@ index e87165e4f4b33946d169ac15d9bfba72244be243..e8cd744e3b512fa701edd0182971ee90
  	return ret;
  }
 diff --git a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/ath12k/core.h
-index 30726e580833e1797eb26a9dac58bb18d53f5608..bf8e8a6eee181213344f7d15b4ae48e57613d469 100644
+index 708479df4b89e8a82a47b7c40d7e8be476536a26..58300add0f808efb86c70d753b4a1f246385e5fe 100644
 --- a/drivers/net/wireless/ath/ath12k/core.h
 +++ b/drivers/net/wireless/ath/ath12k/core.h
-@@ -158,6 +158,7 @@ enum ath12k_hw_rev {
+@@ -157,6 +157,7 @@ enum ath12k_hw_rev {
  	ATH12K_HW_WCN7850_HW20,
  	ATH12K_HW_IPQ5332_HW10,
  	ATH12K_HW_QCC2072_HW10,
@@ -15585,7 +15557,7 @@ index 8d2fa0bfb96c1dfdd7f195b519d9b3efbbddb675..e4ab3d6db55b346c26ecb9bd04fd375d
  
  	u8 max_radios;
 diff --git a/drivers/net/wireless/ath/ath12k/pci.c b/drivers/net/wireless/ath/ath12k/pci.c
-index fee4129ea4055b4d84f4a9d812627a736669a045..9c3f52578c8bae91abe8dfb2c31f0009b0c22ca6 100644
+index a41544665080a885478515c161fa81d6ffe57756..5a09ebff4f54af46bdfac142848e75928d1e5d41 100644
 --- a/drivers/net/wireless/ath/ath12k/pci.c
 +++ b/drivers/net/wireless/ath/ath12k/pci.c
 @@ -850,8 +850,11 @@ static int ath12k_pci_claim(struct ath12k_pci *ab_pci, struct pci_dev *pdev)
@@ -15602,13 +15574,13 @@ index fee4129ea4055b4d84f4a9d812627a736669a045..9c3f52578c8bae91abe8dfb2c31f0009
  
  	pci_set_master(pdev);
  
-@@ -1850,3 +1853,4 @@ EXPORT_SYMBOL(ath12k_pci_unregister_driver);
+@@ -1842,3 +1845,4 @@ EXPORT_SYMBOL(ath12k_pci_unregister_driver);
  /* firmware files */
  MODULE_FIRMWARE(ATH12K_FW_DIR "/QCN9274/hw2.0/*");
  MODULE_FIRMWARE(ATH12K_FW_DIR "/WCN7850/hw2.0/*");
 +MODULE_FIRMWARE(ATH12K_FW_DIR "/PEACH/hw2.0/*");
 diff --git a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath12k/qmi.c
-index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c494084e36def 100644
+index 6d506322922143d3b9a676b39f5394d8a4da6ec6..f2d34d984c72d782aff21a8f5db04eb98c9758c9 100644
 --- a/drivers/net/wireless/ath/ath12k/qmi.c
 +++ b/drivers/net/wireless/ath/ath12k/qmi.c
 @@ -5,6 +5,7 @@
@@ -15619,7 +15591,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  
  #include "qmi.h"
  #include "core.h"
-@@ -19,6 +20,9 @@
+@@ -20,6 +21,9 @@
  #define PLATFORM_CAP_PCIE_GLOBAL_RESET	0x08
  #define ATH12K_QMI_MAX_CHUNK_SIZE	2097152
  
@@ -15629,7 +15601,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  static const struct qmi_elem_info wlfw_host_mlo_chip_info_s_v01_ei[] = {
  	{
  		.data_type      = QMI_UNSIGNED_1_BYTE,
-@@ -1175,6 +1179,86 @@ static const struct qmi_elem_info qmi_wlanfw_fw_version_info_s_v01_ei[] = {
+@@ -1176,6 +1180,86 @@ static const struct qmi_elem_info qmi_wlanfw_fw_version_info_s_v01_ei[] = {
  	},
  };
  
@@ -15716,7 +15688,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  static const struct qmi_elem_info qmi_wlanfw_cap_resp_msg_v01_ei[] = {
  	{
  		.data_type	= QMI_STRUCT,
-@@ -1422,6 +1506,25 @@ static const struct qmi_elem_info qmi_wlanfw_cap_resp_msg_v01_ei[] = {
+@@ -1423,6 +1507,25 @@ static const struct qmi_elem_info qmi_wlanfw_cap_resp_msg_v01_ei[] = {
  		.offset		= offsetof(struct qmi_wlanfw_cap_resp_msg_v01, dev_mem),
  		.ei_array	= qmi_wlanfw_dev_mem_info_s_v01_ei,
  	},
@@ -15742,7 +15714,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	{
  		.data_type	= QMI_EOTI,
  		.array_type	= NO_ARRAY,
-@@ -1582,6 +1685,113 @@ static const struct qmi_elem_info qmi_wlanfw_bdf_download_resp_msg_v01_ei[] = {
+@@ -1583,6 +1686,113 @@ static const struct qmi_elem_info qmi_wlanfw_bdf_download_resp_msg_v01_ei[] = {
  	},
  };
  
@@ -15856,7 +15828,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  static const struct qmi_elem_info qmi_wlanfw_m3_info_req_msg_v01_ei[] = {
  	{
  		.data_type	= QMI_UNSIGNED_8_BYTE,
-@@ -1664,6 +1874,59 @@ static const struct qmi_elem_info qmi_wlanfw_aux_uc_info_resp_msg_v01_ei[] = {
+@@ -1665,6 +1875,59 @@ static const struct qmi_elem_info qmi_wlanfw_aux_uc_info_resp_msg_v01_ei[] = {
  	},
  };
  
@@ -15916,7 +15888,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  static const struct qmi_elem_info qmi_wlanfw_ce_tgt_pipe_cfg_s_v01_ei[] = {
  	{
  		.data_type	= QMI_UNSIGNED_4_BYTE,
-@@ -2008,7 +2271,61 @@ static const struct qmi_elem_info qmi_wlanfw_mem_ready_ind_msg_v01_ei[] = {
+@@ -2009,7 +2272,61 @@ static const struct qmi_elem_info qmi_wlanfw_mem_ready_ind_msg_v01_ei[] = {
  	},
  };
  
@@ -15979,7 +15951,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	{
  		.data_type = QMI_EOTI,
  		.array_type = NO_ARRAY,
-@@ -2224,6 +2541,8 @@ int ath12k_qmi_host_cap_send(struct ath12k_base *ab)
+@@ -2225,6 +2542,8 @@ int ath12k_qmi_host_cap_send(struct ath12k_base *ab)
  	if (ab->hw_params->qmi_cnss_feature_bitmap) {
  		req.feature_list_valid = 1;
  		req.feature_list = ab->hw_params->qmi_cnss_feature_bitmap;
@@ -15988,7 +15960,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	}
  
  	/* BRINGUP: here we are piggybacking a lot of stuff using
-@@ -2850,6 +3169,47 @@ out:
+@@ -2826,6 +3145,47 @@ static int ath12k_qmi_assign_target_mem_chunk(struct ath12k_base *ab)
  }
  
  /* clang stack usage explodes if this is inlined */
@@ -16036,7 +16008,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  static noinline_for_stack
  int ath12k_qmi_request_target_cap(struct ath12k_base *ab)
  {
-@@ -2914,6 +3274,11 @@ int ath12k_qmi_request_target_cap(struct ath12k_base *ab)
+@@ -2890,6 +3250,11 @@ int ath12k_qmi_request_target_cap(struct ath12k_base *ab)
  		strscpy(ab->qmi.target.fw_build_id, resp.fw_build_id,
  			sizeof(ab->qmi.target.fw_build_id));
  
@@ -16048,7 +16020,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	if (resp.dev_mem_info_valid) {
  		for (i = 0; i < ATH12K_QMI_WLFW_MAX_DEV_MEM_NUM_V01; i++) {
  			ab->qmi.dev_mem[i].start =
-@@ -2932,6 +3297,13 @@ int ath12k_qmi_request_target_cap(struct ath12k_base *ab)
+@@ -2908,6 +3273,13 @@ int ath12k_qmi_request_target_cap(struct ath12k_base *ab)
  		ath12k_dbg(ab, ATH12K_DBG_QMI, "qmi cal data supported from eeprom\n");
  	}
  
@@ -16062,7 +16034,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	ath12k_info(ab, "chip_id 0x%x chip_family 0x%x board_id 0x%x soc_id 0x%x\n",
  		    ab->qmi.target.chip_id, ab->qmi.target.chip_family,
  		    ab->qmi.target.board_id, ab->qmi.target.soc_id);
-@@ -2940,6 +3312,8 @@ int ath12k_qmi_request_target_cap(struct ath12k_base *ab)
+@@ -2916,6 +3288,8 @@ int ath12k_qmi_request_target_cap(struct ath12k_base *ab)
  		    ab->qmi.target.fw_version,
  		    ab->qmi.target.fw_build_timestamp,
  		    ab->qmi.target.fw_build_id);
@@ -16071,7 +16043,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  
  	r = ath12k_core_check_smbios(ab);
  	if (r)
-@@ -3278,6 +3652,136 @@ out:
+@@ -3254,6 +3628,136 @@ int ath12k_qmi_wlanfw_m3_info_send(struct ath12k_base *ab)
  	return ret;
  }
  
@@ -16208,7 +16180,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  static void ath12k_qmi_aux_uc_free(struct ath12k_base *ab)
  {
  	struct m3_mem_region *aux_uc_mem = &ab->qmi.aux_uc_mem;
-@@ -3323,6 +3827,12 @@ static int ath12k_qmi_aux_uc_load(struct ath12k_base *ab)
+@@ -3299,6 +3803,12 @@ static int ath12k_qmi_aux_uc_load(struct ath12k_base *ab)
  		aux_uc_len = fw->size;
  	}
  
@@ -16221,7 +16193,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	/* In recovery/resume cases, AUX_UC buffer is not freed, try to reuse that */
  	if (aux_uc_mem->vaddr) {
  		if (aux_uc_mem->total_size >= aux_uc_len)
-@@ -3370,7 +3880,6 @@ int ath12k_qmi_wlanfw_aux_uc_info_send(struct ath12k_base *ab)
+@@ -3346,7 +3856,6 @@ int ath12k_qmi_wlanfw_aux_uc_info_send(struct ath12k_base *ab)
  
  	req.addr = aux_uc_mem->paddr;
  	req.size = aux_uc_mem->size;
@@ -16229,7 +16201,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	ret = qmi_txn_init(&ab->qmi.handle, &txn,
  			   qmi_wlanfw_aux_uc_info_resp_msg_v01_ei, &resp);
  	if (ret < 0)
-@@ -3399,10 +3908,102 @@ int ath12k_qmi_wlanfw_aux_uc_info_send(struct ath12k_base *ab)
+@@ -3375,10 +3884,102 @@ int ath12k_qmi_wlanfw_aux_uc_info_send(struct ath12k_base *ab)
  		ret = -EINVAL;
  		goto out;
  	}
@@ -16332,7 +16304,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  static int ath12k_qmi_wlanfw_mode_send(struct ath12k_base *ab,
  				       u32 mode)
  {
-@@ -3776,17 +4377,29 @@ int ath12k_qmi_event_load_bdf(struct ath12k_qmi *qmi)
+@@ -3752,17 +4353,29 @@ int ath12k_qmi_event_load_bdf(struct ath12k_qmi *qmi)
  		return ret;
  	}
  
@@ -16362,7 +16334,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  
  	if (hw_params->download_calib) {
  		ret = ath12k_qmi_load_bdf_qmi(ab, ATH12K_QMI_BDF_TYPE_CALIBRATION);
-@@ -3799,13 +4412,25 @@ int ath12k_qmi_event_load_bdf(struct ath12k_qmi *qmi)
+@@ -3775,13 +4388,25 @@ int ath12k_qmi_event_load_bdf(struct ath12k_qmi *qmi)
  		ath12k_warn(ab, "qmi failed to send m3 info req:%d\n", ret);
  		return ret;
  	}
@@ -16389,7 +16361,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	}
  
  	return ret;
-@@ -3873,10 +4498,15 @@ static void ath12k_qmi_msg_fw_ready_cb(struct qmi_handle *qmi_hdl,
+@@ -3849,10 +4474,15 @@ static void ath12k_qmi_msg_fw_ready_cb(struct qmi_handle *qmi_hdl,
  				       struct qmi_txn *txn,
  				       const void *decoded)
  {
@@ -16406,7 +16378,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	ath12k_qmi_driver_event_post(qmi, ATH12K_QMI_EVENT_FW_READY, NULL);
  }
  
-@@ -3898,8 +4528,8 @@ static const struct qmi_msg_handler ath12k_qmi_msg_handlers[] = {
+@@ -3874,8 +4504,8 @@ static const struct qmi_msg_handler ath12k_qmi_msg_handlers[] = {
  	{
  		.type = QMI_INDICATION,
  		.msg_id = QMI_WLFW_FW_READY_IND_V01,
@@ -16417,7 +16389,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  		.fn = ath12k_qmi_msg_fw_ready_cb,
  	},
  
-@@ -4082,6 +4712,7 @@ void ath12k_qmi_deinit_service(struct ath12k_base *ab)
+@@ -4058,6 +4688,7 @@ void ath12k_qmi_deinit_service(struct ath12k_base *ab)
  	cancel_work_sync(&ab->qmi.event_work);
  	destroy_workqueue(ab->qmi.event_wq);
  	ath12k_qmi_aux_uc_free(ab);
@@ -16425,7 +16397,7 @@ index fd762b5d7bb597de5add5f6d7b559d089247a2fb..751042ff0d3287d65b8f4ec09c0c4940
  	ath12k_qmi_m3_free(ab);
  	ath12k_qmi_free_target_mem_chunk(ab);
  	ab->qmi.ab = NULL;
-@@ -4091,5 +4722,6 @@ void ath12k_qmi_free_resource(struct ath12k_base *ab)
+@@ -4067,5 +4698,6 @@ void ath12k_qmi_free_resource(struct ath12k_base *ab)
  {
  	ath12k_qmi_free_target_mem_chunk(ab);
  	ath12k_qmi_aux_uc_free(ab);
@@ -16605,7 +16577,7 @@ index a0a1902fb49152c35df3b6a9aff4cfa3a529bb9d..708592a5c2dac1343fddb85be6ef01d9
  		.hal_ops = &hal_qcn9274_ops,
  		.hal_desc_sz = sizeof(struct hal_rx_desc_qcn9274_compact),
 diff --git a/drivers/net/wireless/ath/ath12k/wifi7/hw.c b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
-index 03dedfd907fc7f4bf835653efee867dfe101344f..8c9d30482305f96237bc09ecb8b5aa21f076b1be 100644
+index 855bdfca34b11a4308ee2aa31c19d911b281c275..a80569ebf75d77af8164756c2d8814b3220b47a2 100644
 --- a/drivers/net/wireless/ath/ath12k/wifi7/hw.c
 +++ b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
 @@ -803,6 +803,102 @@ static const struct ath12k_hw_params ath12k_wifi7_hw_params[] = {
@@ -16778,7 +16750,7 @@ index 6c96b52dec13155fd63439d4dcde82083f78e21a..311a10815957bbd7b9d3c2abd53db4a4
  		ab->id.bdf_search = ATH12K_BDF_SEARCH_BUS_AND_BOARD;
  		ab_pci->msi_config = &ath12k_wifi7_msi_config[0];
 diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
-index d8eb52857f69c05c074380cf5c50a26a818bba02..c519ccb96f768fe832d2fb742b96fe95a1717ac6 100644
+index d62cf302de2b88e9791c043087cf262b916c1500..20e1d10a721a7f426f4707bb26ab9fd9a08a087e 100644
 --- a/drivers/pci/controller/dwc/pcie-qcom.c
 +++ b/drivers/pci/controller/dwc/pcie-qcom.c
 @@ -27,6 +27,7 @@
@@ -16879,7 +16851,7 @@ index d8eb52857f69c05c074380cf5c50a26a818bba02..c519ccb96f768fe832d2fb742b96fe95
  }
  
  static int qcom_pcie_get_resources_2_9_0(struct qcom_pcie *pcie)
-@@ -2181,6 +2212,9 @@ static int qcom_pcie_suspend_noirq(struct device *dev)
+@@ -2218,6 +2249,9 @@ static int qcom_pcie_suspend_noirq(struct device *dev)
  		if (pcie->use_pm_opp)
  			dev_pm_opp_set_opp(pcie->pci->dev, NULL);
  	} else {
@@ -17023,7 +16995,7 @@ index 6cb79b5c4fdb8101c310fa6ffaa5840b82c47f34..e1e08e9a71b50944f49f661b54e315ff
  						      GPIOD_OUT_HIGH);
  	if (IS_ERR(ptn3222->reset_gpio))
 diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
-index d3effad7a074bf399b48526f65f24c5b88ddd59e..2d2f139ffe0292aefffdb60ba1fd9f0ff39f6b80 100644
+index 3618812e84d5f02687935428061263fa689dd886..db59eed8294632b37dbe6da22471d4872d657c1b 100644
 --- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
 +++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
 @@ -17,6 +17,7 @@
@@ -17034,7 +17006,7 @@ index d3effad7a074bf399b48526f65f24c5b88ddd59e..2d2f139ffe0292aefffdb60ba1fd9f0f
  #include <linux/regmap.h>
  #include <linux/regulator/consumer.h>
  #include <linux/reset.h>
-@@ -5473,6 +5474,7 @@ static int qmp_pcie_probe(struct platform_device *pdev)
+@@ -5474,6 +5475,7 @@ static int qmp_pcie_probe(struct platform_device *pdev)
  		return -ENOMEM;
  
  	qmp->dev = dev;
@@ -17042,7 +17014,7 @@ index d3effad7a074bf399b48526f65f24c5b88ddd59e..2d2f139ffe0292aefffdb60ba1fd9f0f
  
  	qmp->cfg = of_device_get_match_data(dev);
  	if (!qmp->cfg)
-@@ -5665,11 +5667,27 @@ static const struct of_device_id qmp_pcie_of_match_table[] = {
+@@ -5666,11 +5668,27 @@ static const struct of_device_id qmp_pcie_of_match_table[] = {
  };
  MODULE_DEVICE_TABLE(of, qmp_pcie_of_match_table);
  
@@ -17071,7 +17043,7 @@ index d3effad7a074bf399b48526f65f24c5b88ddd59e..2d2f139ffe0292aefffdb60ba1fd9f0f
  };
  
 diff --git a/drivers/pmdomain/qcom/rpmhpd.c b/drivers/pmdomain/qcom/rpmhpd.c
-index ffc46de8d07a1900b981ac14d90ba09963b70d81..5c13407026157f30ceaf9e8877121862b628be71 100644
+index 63120e703923f00c023fabae408cf296bae56cb6..a7f110bd47fd9e1141e0feddce8db55da299d8bd 100644
 --- a/drivers/pmdomain/qcom/rpmhpd.c
 +++ b/drivers/pmdomain/qcom/rpmhpd.c
 @@ -42,6 +42,7 @@
@@ -17106,7 +17078,7 @@ index ffc46de8d07a1900b981ac14d90ba09963b70d81..5c13407026157f30ceaf9e8877121862
  };
  
  /* Eliza RPMH powerdomains */
-@@ -975,6 +979,10 @@ static int rpmhpd_aggregate_corner(struct rpmhpd *pd, unsigned int corner)
+@@ -971,6 +975,10 @@ static int rpmhpd_aggregate_corner(struct rpmhpd *pd, unsigned int corner)
  
  	if (pd->state_synced) {
  		to_active_sleep(pd, corner, &this_active_corner, &this_sleep_corner);
@@ -17118,7 +17090,7 @@ index ffc46de8d07a1900b981ac14d90ba09963b70d81..5c13407026157f30ceaf9e8877121862
  		/* Clamp to highest corner if sync_state hasn't happened */
  		this_active_corner = pd->level_count - 1;
 diff --git a/drivers/power/sequencing/Kconfig b/drivers/power/sequencing/Kconfig
-index 1c5f5820f5b76479b380df79971ca5e245e62c6b..a8c583cb043ef5f9e53eaf1b59e0452158cccf25 100644
+index 226c62704d9bb540077294667942c34f282272fa..b0eb33ecb3a622ae48784824e9af582b6e65b0a8 100644
 --- a/drivers/power/sequencing/Kconfig
 +++ b/drivers/power/sequencing/Kconfig
 @@ -17,6 +17,7 @@ config POWER_SEQUENCING_QCOM_WCN
@@ -17130,7 +17102,7 @@ index 1c5f5820f5b76479b380df79971ca5e245e62c6b..a8c583cb043ef5f9e53eaf1b59e04521
  	  Say Y here to enable the power sequencing driver for Qualcomm
  	  WCN Bluetooth/WLAN chipsets.
 diff --git a/drivers/power/sequencing/pwrseq-qcom-wcn.c b/drivers/power/sequencing/pwrseq-qcom-wcn.c
-index d41793e1fcd94e6d9073023498e111720af2c0ac..71a73d966f9616bc7c5c085b38f643412f947e9b 100644
+index 34146d6372f39faf309aba3661e31d4b4ed803a6..6c51b5c572f1ec71b2dc23e2f5f03b9477226633 100644
 --- a/drivers/power/sequencing/pwrseq-qcom-wcn.c
 +++ b/drivers/power/sequencing/pwrseq-qcom-wcn.c
 @@ -9,26 +9,48 @@
@@ -17926,7 +17898,7 @@ index d41793e1fcd94e6d9073023498e111720af2c0ac..71a73d966f9616bc7c5c085b38f64341
  	ctx->regs = devm_kcalloc(dev, ctx->pdata->num_vregs,
  				 sizeof(*ctx->regs), GFP_KERNEL);
  	if (!ctx->regs)
-@@ -576,6 +1266,10 @@ static const struct of_device_id pwrseq_qcom_wcn_of_match[] = {
+@@ -562,6 +1252,10 @@ static const struct of_device_id pwrseq_qcom_wcn_of_match[] = {
  		.compatible = "qcom,wcn7850-pmu",
  		.data = &pwrseq_wcn7850_of_data,
  	},
@@ -17938,10 +17910,10 @@ index d41793e1fcd94e6d9073023498e111720af2c0ac..71a73d966f9616bc7c5c085b38f64341
  		.compatible = "qcom,wcn6750-pmu",
  		.data = &pwrseq_wcn6750_of_data,
 diff --git a/drivers/power/supply/qcom_battmgr.c b/drivers/power/supply/qcom_battmgr.c
-index 490137a23d00e97a9e6ced21d1e66fe637db6c9d..6459a5a59bb6f2a0e8599faf91192e90174d6b11 100644
+index 91cf39b0083a327d81ba01532a124fdd8224c4e6..0047fb041d1727ff3a9734c0803dc0fa4c3dd309 100644
 --- a/drivers/power/supply/qcom_battmgr.c
 +++ b/drivers/power/supply/qcom_battmgr.c
-@@ -297,6 +297,9 @@ struct qcom_battmgr_usb {
+@@ -298,6 +298,9 @@ struct qcom_battmgr_usb {
  	unsigned int current_max;
  	unsigned int current_limit;
  	unsigned int usb_type;
@@ -17951,7 +17923,7 @@ index 490137a23d00e97a9e6ced21d1e66fe637db6c9d..6459a5a59bb6f2a0e8599faf91192e90
  };
  
  struct qcom_battmgr_wireless {
-@@ -324,6 +327,7 @@ struct qcom_battmgr {
+@@ -325,6 +328,7 @@ struct qcom_battmgr {
  	struct completion ack;
  
  	bool service_up;
@@ -17959,7 +17931,7 @@ index 490137a23d00e97a9e6ced21d1e66fe637db6c9d..6459a5a59bb6f2a0e8599faf91192e90
  
  	struct qcom_battmgr_info info;
  	struct qcom_battmgr_status status;
-@@ -560,6 +564,11 @@ static int qcom_battmgr_bat_get_property(struct power_supply *psy,
+@@ -561,6 +565,11 @@ static int qcom_battmgr_bat_get_property(struct power_supply *psy,
  		break;
  	case POWER_SUPPLY_PROP_CURRENT_NOW:
  		val->intval = battmgr->status.current_now;
@@ -17971,7 +17943,7 @@ index 490137a23d00e97a9e6ced21d1e66fe637db6c9d..6459a5a59bb6f2a0e8599faf91192e90
  		break;
  	case POWER_SUPPLY_PROP_POWER_NOW:
  		val->intval = battmgr->status.power_now;
-@@ -1042,6 +1051,62 @@ static int qcom_battmgr_usb_get_property(struct power_supply *psy,
+@@ -1043,6 +1052,62 @@ static int qcom_battmgr_usb_get_property(struct power_supply *psy,
  	return 0;
  }
  
@@ -18034,7 +18006,7 @@ index 490137a23d00e97a9e6ced21d1e66fe637db6c9d..6459a5a59bb6f2a0e8599faf91192e90
  static const enum power_supply_property sc8280xp_usb_props[] = {
  	POWER_SUPPLY_PROP_ONLINE,
  };
-@@ -1080,6 +1145,8 @@ static const struct power_supply_desc sm8350_usb_psy_desc = {
+@@ -1081,6 +1146,8 @@ static const struct power_supply_desc sm8350_usb_psy_desc = {
  	.properties = sm8350_usb_props,
  	.num_properties = ARRAY_SIZE(sm8350_usb_props),
  	.get_property = qcom_battmgr_usb_get_property,
@@ -18043,7 +18015,7 @@ index 490137a23d00e97a9e6ced21d1e66fe637db6c9d..6459a5a59bb6f2a0e8599faf91192e90
  	.usb_types = BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN) |
  		     BIT(POWER_SUPPLY_USB_TYPE_SDP)     |
  		     BIT(POWER_SUPPLY_USB_TYPE_DCP)     |
-@@ -1479,6 +1546,14 @@ static void qcom_battmgr_sm8350_callback(struct qcom_battmgr *battmgr,
+@@ -1480,6 +1547,14 @@ static void qcom_battmgr_sm8350_callback(struct qcom_battmgr *battmgr,
  			break;
  		}
  		break;
@@ -18058,7 +18030,7 @@ index 490137a23d00e97a9e6ced21d1e66fe637db6c9d..6459a5a59bb6f2a0e8599faf91192e90
  	case BATTMGR_USB_PROPERTY_GET:
  		property = le32_to_cpu(resp->intval.property);
  		if (payload_len != sizeof(resp->intval)) {
-@@ -1509,6 +1584,9 @@ static void qcom_battmgr_sm8350_callback(struct qcom_battmgr *battmgr,
+@@ -1510,6 +1585,9 @@ static void qcom_battmgr_sm8350_callback(struct qcom_battmgr *battmgr,
  		case USB_CURR_MAX:
  			battmgr->usb.current_max = le32_to_cpu(resp->intval.value);
  			break;
@@ -18068,7 +18040,7 @@ index 490137a23d00e97a9e6ced21d1e66fe637db6c9d..6459a5a59bb6f2a0e8599faf91192e90
  		case USB_INPUT_CURR_LIMIT:
  			battmgr->usb.current_limit = le32_to_cpu(resp->intval.value);
  			break;
-@@ -1593,9 +1671,21 @@ static void qcom_battmgr_enable_worker(struct work_struct *work)
+@@ -1594,9 +1672,21 @@ static void qcom_battmgr_enable_worker(struct work_struct *work)
  	};
  	int ret;
  
@@ -18091,7 +18063,7 @@ index 490137a23d00e97a9e6ced21d1e66fe637db6c9d..6459a5a59bb6f2a0e8599faf91192e90
  }
  
  static void qcom_battmgr_pdr_notify(void *priv, int state)
-@@ -1639,6 +1729,8 @@ static int qcom_battmgr_probe(struct auxiliary_device *adev,
+@@ -1640,6 +1730,8 @@ static int qcom_battmgr_probe(struct auxiliary_device *adev,
  		return -ENOMEM;
  
  	battmgr->dev = dev;
@@ -18290,7 +18262,7 @@ index 0000000000000000000000000000000000000000..beeb6e31bd3d3836b374b6c7c7c8266f
 +MODULE_DESCRIPTION("Will Semiconductor WL2868C regulator driver");
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/remoteproc/qcom_q6v5.c b/drivers/remoteproc/qcom_q6v5.c
-index 58d5b85e58cdadabdd3e23d39c06a39196c3a194..c66cca05c250bd324ee424cdbd6ede8bfb22e82c 100644
+index 241478ea29782a1cb0ad48a165798f82fccb7953..bb27388735214656fae0e7584bc15c9386cecaf3 100644
 --- a/drivers/remoteproc/qcom_q6v5.c
 +++ b/drivers/remoteproc/qcom_q6v5.c
 @@ -36,6 +36,40 @@ static int q6v5_load_state_toggle(struct qcom_q6v5 *q6v5, bool enable)
@@ -18375,7 +18347,7 @@ index 58d5b85e58cdadabdd3e23d39c06a39196c3a194..c66cca05c250bd324ee424cdbd6ede8b
  	return IRQ_HANDLED;
  }
  
-@@ -256,6 +288,8 @@ int qcom_q6v5_init(struct qcom_q6v5 *q6v5, struct platform_device *pdev,
+@@ -257,6 +289,8 @@ int qcom_q6v5_init(struct qcom_q6v5 *q6v5, struct platform_device *pdev,
  	q6v5->crash_reason = crash_reason;
  	q6v5->handover = handover;
  
@@ -18384,7 +18356,7 @@ index 58d5b85e58cdadabdd3e23d39c06a39196c3a194..c66cca05c250bd324ee424cdbd6ede8b
  	init_completion(&q6v5->start_done);
  	init_completion(&q6v5->stop_done);
  
-@@ -304,13 +338,13 @@ int qcom_q6v5_init(struct qcom_q6v5 *q6v5, struct platform_device *pdev,
+@@ -305,13 +339,13 @@ int qcom_q6v5_init(struct qcom_q6v5 *q6v5, struct platform_device *pdev,
  
  	ret = devm_request_threaded_irq(&pdev->dev, q6v5->handover_irq,
  					NULL, q6v5_handover_interrupt,
@@ -18423,10 +18395,10 @@ index 5a859c41896e99d947e70e8d01c829d189cb0247..8991ff09057926d559dac556399865a0
  
  	struct completion start_done;
 diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_pas.c
-index 808e9609988d31ff9d18b441914f761192909904..064d0a19ee471d591a15df7ef67c8b16baa3f408 100644
+index cb3e51d6f7cecbe5c2f5b72059001efab047f089..d50aef715ea73b9cfa99b14f0a129530b8b2694b 100644
 --- a/drivers/remoteproc/qcom_q6v5_pas.c
 +++ b/drivers/remoteproc/qcom_q6v5_pas.c
-@@ -90,7 +90,6 @@ struct qcom_pas {
+@@ -91,7 +91,6 @@ struct qcom_pas {
  	const char *info_name;
  
  	const struct firmware *firmware;
@@ -18434,7 +18406,7 @@ index 808e9609988d31ff9d18b441914f761192909904..064d0a19ee471d591a15df7ef67c8b16
  
  	phys_addr_t mem_phys;
  	phys_addr_t dtb_mem_phys;
-@@ -219,6 +218,7 @@ static int qcom_pas_unprepare(struct rproc *rproc)
+@@ -220,6 +219,7 @@ static int qcom_pas_unprepare(struct rproc *rproc)
  static int qcom_pas_load(struct rproc *rproc, const struct firmware *fw)
  {
  	struct qcom_pas *pas = rproc->priv;
@@ -18442,7 +18414,7 @@ index 808e9609988d31ff9d18b441914f761192909904..064d0a19ee471d591a15df7ef67c8b16
  	int ret;
  
  	/* Store firmware handle to be used in qcom_pas_start() */
-@@ -230,27 +230,25 @@ static int qcom_pas_load(struct rproc *rproc, const struct firmware *fw)
+@@ -231,19 +231,19 @@ static int qcom_pas_load(struct rproc *rproc, const struct firmware *fw)
  		qcom_scm_pas_shutdown(pas->lite_dtb_pas_id);
  
  	if (pas->dtb_pas_id) {
@@ -18458,25 +18430,13 @@ index 808e9609988d31ff9d18b441914f761192909904..064d0a19ee471d591a15df7ef67c8b16
 +		ret = qcom_mdt_pas_load(pas->dtb_pas_ctx, dtb_firmware,
  					pas->dtb_firmware_name, pas->dtb_mem_region,
  					&pas->dtb_mem_reloc);
--		if (ret)
--			goto release_dtb_metadata;
 +		release_firmware(dtb_firmware);
-+		if (ret) {
-+			qcom_scm_pas_metadata_release(pas->dtb_pas_ctx);
-+			return ret;
-+		}
+ 		if (ret) {
+ 			qcom_scm_pas_metadata_release(pas->dtb_pas_ctx);
+-			release_firmware(pas->dtb_firmware);
+ 			return ret;
+ 		}
  	}
- 
- 	return 0;
- 
--release_dtb_metadata:
--	qcom_scm_pas_metadata_release(pas->dtb_pas_ctx);
--	release_firmware(pas->dtb_firmware);
--
--	return ret;
- }
- 
- static void qcom_pas_unmap_carveout(struct rproc *rproc, phys_addr_t mem_phys, size_t size)
 diff --git a/drivers/usb/dwc3/core.c b/drivers/usb/dwc3/core.c
 index ceb49f2f8004188ca30008ae5b7596226485052d..4212ce70edc171f9b8044f334f3f0cbe89db66f4 100644
 --- a/drivers/usb/dwc3/core.c
@@ -18707,10 +18667,10 @@ index ceb49f2f8004188ca30008ae5b7596226485052d..4212ce70edc171f9b8044f334f3f0cbe
  }
  
 diff --git a/drivers/usb/dwc3/core.h b/drivers/usb/dwc3/core.h
-index e0dee9d2874010f02129644877591682f798587b..d1142e5daa6458d3234f7b5523d98b4adb5f1424 100644
+index bb58bf290d5a8c293c12bcf1c0f8c2fac5eef6a6..f298ca838cb6ae2b4b91e2c7748608d55bbb87c1 100644
 --- a/drivers/usb/dwc3/core.h
 +++ b/drivers/usb/dwc3/core.h
-@@ -994,14 +994,34 @@ struct dwc3_scratchpad_array {
+@@ -1001,14 +1001,34 @@ struct dwc3_scratchpad_array {
  /**
   * struct dwc3_glue_ops - The ops indicate the notifications that
   *				need to be passed on to glue layer
@@ -18747,7 +18707,7 @@ index e0dee9d2874010f02129644877591682f798587b..d1142e5daa6458d3234f7b5523d98b4a
  /**
   * struct dwc3 - representation of our controller
   * @drd_work: workqueue used for role swapping
-@@ -1056,6 +1076,7 @@ struct dwc3_glue_ops {
+@@ -1065,6 +1085,7 @@ struct dwc3_glue_ops {
   *		- USBPHY_INTERFACE_MODE_UTMI
   *		- USBPHY_INTERFACE_MODE_UTMIW
   * @role_sw: usb_role_switch handle
@@ -18755,7 +18715,7 @@ index e0dee9d2874010f02129644877591682f798587b..d1142e5daa6458d3234f7b5523d98b4a
   * @role_switch_default_mode: default operation mode of controller while
   *			usb role is USB_ROLE_NONE.
   * @usb_psy: pointer to power supply interface.
-@@ -1248,6 +1269,7 @@ struct dwc3 {
+@@ -1264,6 +1285,7 @@ struct dwc3 {
  	struct notifier_block	edev_nb;
  	enum usb_phy_interface	hsphy_mode;
  	struct usb_role_switch	*role_sw;
@@ -18763,7 +18723,7 @@ index e0dee9d2874010f02129644877591682f798587b..d1142e5daa6458d3234f7b5523d98b4a
  	enum usb_dr_mode	role_switch_default_mode;
  
  	struct power_supply	*usb_psy;
-@@ -1638,10 +1660,11 @@ void dwc3_event_buffers_cleanup(struct dwc3 *dwc);
+@@ -1657,10 +1679,11 @@ void dwc3_event_buffers_cleanup(struct dwc3 *dwc);
  int dwc3_core_soft_reset(struct dwc3 *dwc);
  void dwc3_enable_susphy(struct dwc3 *dwc, bool enable);
  
@@ -19155,10 +19115,10 @@ index f43f73ac36ff1aaf05de9483208d66a881257d0e..86c3270e8232b26678e0888068295f5e
  	qcom->dwc.glue_ops = &dwc3_qcom_glue_ops;
  
 diff --git a/drivers/usb/dwc3/gadget.c b/drivers/usb/dwc3/gadget.c
-index 1082e9c9afaa8995fba047da4b53150b6838812b..288bd5846dae52fd00233c674706bacd1e9b790b 100644
+index a2b69358468a505a456ae135ed5267cb55936a53..90767d5eef54f4d4d167c10b09887548b0672e46 100644
 --- a/drivers/usb/dwc3/gadget.c
 +++ b/drivers/usb/dwc3/gadget.c
-@@ -4861,6 +4861,7 @@ void dwc3_gadget_exit(struct dwc3 *dwc)
+@@ -4971,6 +4971,7 @@ void dwc3_gadget_exit(struct dwc3 *dwc)
  	usb_del_gadget(dwc->gadget);
  	dwc3_gadget_free_endpoints(dwc);
  	usb_put_gadget(dwc->gadget);
@@ -19300,28 +19260,10 @@ index edec139b68b52f26d3480649bb45bbf230d24cad..c8f2321b60fd79e0987276ff400743ed
  		component_del(&sw->dev, &connector_ops);
  	device_unregister(&sw->dev);
 diff --git a/drivers/usb/typec/mux.c b/drivers/usb/typec/mux.c
-index 9b908c46bd7df9fe78ac0a5eeeb9b03d6587ba80..f36cf4d91bbfebd007381c5d2a5f689b42b529a8 100644
+index afa6fc181397811b5ab6528d55ae6627f086f926..4f540ca061b108b2134f35d7c7b27d568717725d 100644
 --- a/drivers/usb/typec/mux.c
 +++ b/drivers/usb/typec/mux.c
-@@ -57,6 +57,8 @@ static void *typec_switch_match(const struct fwnode_handle *fwnode,
- 	 */
- 	dev = class_find_device(&typec_mux_class, NULL, fwnode,
- 				switch_fwnode_match);
-+	if (!dev)
-+		return ERR_PTR(-EPROBE_DEFER);
- 
- 	/* Skip duplicates */
- 	for (i = 0; i < TYPEC_MUX_MAX_DEVS; i++)
-@@ -65,7 +67,7 @@ static void *typec_switch_match(const struct fwnode_handle *fwnode,
- 			return NULL;
- 		}
- 
--	return dev ? to_typec_switch_dev(dev) : ERR_PTR(-EPROBE_DEFER);
-+	return to_typec_switch_dev(dev);
- }
- 
- /**
-@@ -79,7 +81,7 @@ static void *typec_switch_match(const struct fwnode_handle *fwnode,
+@@ -81,7 +81,7 @@ static void *typec_switch_match(const struct fwnode_handle *fwnode,
   */
  struct typec_switch *fwnode_typec_switch_get(struct fwnode_handle *fwnode)
  {
@@ -19331,10 +19273,10 @@ index 9b908c46bd7df9fe78ac0a5eeeb9b03d6587ba80..f36cf4d91bbfebd007381c5d2a5f689b
  	int count;
  	int err;
 diff --git a/drivers/usb/typec/ucsi/ucsi.c b/drivers/usb/typec/ucsi/ucsi.c
-index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae556a66f85 100644
+index af71c128821ead2dffb228c75df7a74b307591f7..3da31075064ac2009582bb3ad9d88b0ae8a1b3e0 100644
 --- a/drivers/usb/typec/ucsi/ucsi.c
 +++ b/drivers/usb/typec/ucsi/ucsi.c
-@@ -1325,6 +1325,19 @@ static void ucsi_unregister_partner(struct ucsi_connector *con)
+@@ -1326,6 +1326,19 @@ static void ucsi_unregister_partner(struct ucsi_connector *con)
  	con->partner = NULL;
  }
  
@@ -19354,7 +19296,7 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  static void ucsi_partner_change(struct ucsi_connector *con)
  {
  	enum usb_role u_role = USB_ROLE_NONE;
-@@ -1366,10 +1379,7 @@ static void ucsi_partner_change(struct ucsi_connector *con)
+@@ -1367,10 +1380,7 @@ static void ucsi_partner_change(struct ucsi_connector *con)
  			typec_partner_set_usb_mode(con->partner, USB_MODE_USB4);
  	}
  
@@ -19366,7 +19308,7 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  		u_role = USB_ROLE_NONE;
  
  	ret = usb_role_switch_set_role(con->usb_role_sw, u_role);
-@@ -1807,6 +1817,8 @@ static struct fwnode_handle *ucsi_find_fwnode(struct ucsi_connector *con)
+@@ -1819,6 +1829,8 @@ static struct fwnode_handle *ucsi_find_fwnode(struct ucsi_connector *con)
  	return NULL;
  }
  
@@ -19375,7 +19317,7 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
  {
  	struct typec_capability *cap = &con->typec_cap;
-@@ -1834,9 +1846,12 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
+@@ -1846,9 +1858,12 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
  
  	cap->fwnode = ucsi_find_fwnode(con);
  	con->usb_role_sw = fwnode_usb_role_switch_get(cap->fwnode);
@@ -19391,7 +19333,7 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  
  	/* Delay other interactions with the con until registration is complete */
  	mutex_lock(&con->lock);
-@@ -1846,7 +1861,7 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
+@@ -1858,7 +1873,7 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
  	command |= UCSI_CONNECTOR_NUMBER(con->num);
  	ret = ucsi_send_command(ucsi, command, &con->cap, sizeof(con->cap));
  	if (ret < 0)
@@ -19400,7 +19342,7 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  
  	if (UCSI_CONCAP(con, OPMODE_DRP))
  		cap->data = TYPEC_PORT_DRD;
-@@ -1951,7 +1966,7 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
+@@ -1963,7 +1978,7 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
  	}
  
  	/* Only notify USB controller if partner supports USB data */
@@ -19409,7 +19351,7 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  		u_role = USB_ROLE_NONE;
  
  	ret = usb_role_switch_set_role(con->usb_role_sw, u_role);
-@@ -1971,14 +1986,11 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
+@@ -1983,14 +1998,11 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
  	trace_ucsi_register_port(con->num, con);
  
  out:
@@ -19428,7 +19370,7 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  
  	return ret;
  }
-@@ -1986,6 +1998,7 @@ out_unlock:
+@@ -1998,6 +2010,7 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
  static void ucsi_unregister_port(struct ucsi_connector *con)
  {
  	struct ucsi_work *uwork;
@@ -19436,7 +19378,7 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  
  	if (con->wq) {
  		mutex_lock(&con->lock);
-@@ -2006,6 +2019,13 @@ static void ucsi_unregister_port(struct ucsi_connector *con)
+@@ -2018,6 +2031,13 @@ static void ucsi_unregister_port(struct ucsi_connector *con)
  		ucsi_unregister_partner(con);
  	}
  
@@ -19450,7 +19392,7 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  	ucsi_unregister_altmodes(con, UCSI_RECIPIENT_CON);
  	ucsi_unregister_port_psy(con);
  
-@@ -2379,6 +2399,7 @@ void ucsi_unregister(struct ucsi *ucsi)
+@@ -2393,6 +2413,7 @@ void ucsi_unregister(struct ucsi *ucsi)
  	}
  
  	kfree(ucsi->connector);
@@ -19459,10 +19401,10 @@ index 49f1c53721bbdabb48065869763a462034af78ff..6e176d2231991d217d4dd6409d662ae5
  EXPORT_SYMBOL_GPL(ucsi_unregister);
  
 diff --git a/drivers/video/backlight/aw99706.c b/drivers/video/backlight/aw99706.c
-index 18299faf06ad46d0aba79187a963be29c4102d12..2038ce98c5495ed83de4a36c5e4c98466432cc46 100644
+index c4a66b59ecf1396955194cc82f83f7a33fd70208..32b27580e78c2e3dda57b020545267ca9b89ffab 100644
 --- a/drivers/video/backlight/aw99706.c
 +++ b/drivers/video/backlight/aw99706.c
-@@ -384,6 +384,12 @@ static int aw99706_probe(struct i2c_client *client)
+@@ -389,6 +389,12 @@ static int aw99706_probe(struct i2c_client *client)
  		return dev_err_probe(dev, PTR_ERR(aw->regmap),
  				     "Failed to init regmap\n");
  
@@ -19475,7 +19417,7 @@ index 18299faf06ad46d0aba79187a963be29c4102d12..2038ce98c5495ed83de4a36c5e4c9846
  	ret = aw99706_chip_id_read(aw);
  	if (ret != AW99706_ID)
  		return dev_err_probe(dev, -ENODEV,
-@@ -391,11 +397,6 @@ static int aw99706_probe(struct i2c_client *client)
+@@ -396,11 +402,6 @@ static int aw99706_probe(struct i2c_client *client)
  
  	aw99706_dt_parse(aw, &props);
  
@@ -20447,7 +20389,7 @@ index 006b283484d9e978a6352a5097ac53ff1f49c38e..e68e8b000e079fa0e432a70a79aec868
  	memset(&cfg, 0, sizeof(cfg));
  	cfg.q6i2s_ops = &q6i2s_ops;
 diff --git a/sound/soc/qcom/qdsp6/q6apm.c b/sound/soc/qcom/qdsp6/q6apm.c
-index 641d6d24322990944fe76446ffe9f43e807e3aab..e8e6d0d1cfd62de674c3c438d22a2befb8aab0b5 100644
+index f167b9dae3fa140989f7f3a39d62c028d37ec66a..2bd6feb9c9d73279531a7a62c1a0af81dcb9f74d 100644
 --- a/sound/soc/qcom/qdsp6/q6apm.c
 +++ b/sound/soc/qcom/qdsp6/q6apm.c
 @@ -42,7 +42,7 @@ static struct audioreach_graph *q6apm_get_audioreach_graph(struct q6apm *apm, ui
@@ -20537,7 +20479,7 @@ index 641d6d24322990944fe76446ffe9f43e807e3aab..e8e6d0d1cfd62de674c3c438d22a2bef
  	if (IS_ERR(pkt))
  		return PTR_ERR(pkt);
  
-@@ -877,8 +892,6 @@ static int apm_probe(gpr_device_t *gdev)
+@@ -883,8 +898,6 @@ static int apm_probe(gpr_device_t *gdev)
  
  	g_apm = apm;
  
@@ -20546,7 +20488,7 @@ index 641d6d24322990944fe76446ffe9f43e807e3aab..e8e6d0d1cfd62de674c3c438d22a2bef
  	ret = snd_soc_register_component(dev, &q6apm_audio_component, NULL, 0);
  	if (ret < 0) {
  		dev_err(dev, "failed to register q6apm: %d\n", ret);
-@@ -946,16 +959,24 @@ static int apm_callback(const struct gpr_resp_pkt *data, void *priv, int op)
+@@ -952,16 +965,24 @@ static int apm_callback(const struct gpr_resp_pkt *data, void *priv, int op)
  			wake_up(&apm->wait);
  			break;
  		case APM_CMD_SHARED_MEM_UNMAP_REGIONS:
@@ -20686,3 +20628,6 @@ index 98b15a527e37e1b41ca59d68ba5aa21361dc12d0..00973cda898ab4401fac3dbab4fb6d40
  	},
  };
  module_platform_driver(snd_sc8280xp_driver);
+-- 
+2.56.0
+

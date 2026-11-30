@@ -1,0 +1,45 @@
+From 95d63f26079603b671bdc7378e60b76f1ca853ef Mon Sep 17 00:00:00 2001
+From: Xu Qianhui <xiaqinghuan@mail.ustc.edu.cn>
+Date: Sat, 17 Oct 2026 18:51:20 +0800
+Subject: [PATCH 81/82] drm/msm/dpu: reject undersized gamma LUT blobs
+
+Reject a gamma blob whose length does not match the GC table before the fixed-size packing loop can read beyond its allocation.
+
+Adapted from the published P3 diff, a3049c6f55 on m2/gc-lut-check, against the current 7.2.8 tree. The reference project records the submission but does not track the original patch file.
+
+Source: https://lore.kernel.org/linux-arm-msm/20261013020425.408928-1-xiaqinghuan@mail.ustc.edu.cn/
+
+Source: https://github.com/xiaquwan1001/lenovo-legion-y700-gen4-tb322fc-elden-linux/blob/ad4a1123b2a97c6c5bbb9920498cf5e7451069b4/patches/upstream/m2-2026-10-13/README.md
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+index a3ab10f2c0f7c478a1dad2f9ab411b4b125cf97d..0a45a8932420e1fa74e0d6dca84b660c5a6fbdb3 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+@@ -1542,6 +1542,21 @@ static int dpu_crtc_atomic_check(struct drm_crtc *crtc,
+ 
+ 	bool needs_dirtyfb = dpu_crtc_needs_dirtyfb(crtc_state);
+ 
++	/*
++	 * The DRM core only checks the blob against the maximum LUT size and
++	 * the element size, so a shorter blob is accepted. The GC path packs
++	 * DPU_GAMMA_LUT_SIZE entries unconditionally, so validate the size
++	 * here to avoid reading past the end of the blob.
++	 */
++	if (crtc_state->gamma_lut &&
++	    crtc_state->gamma_lut->length !=
++			DPU_GAMMA_LUT_SIZE * sizeof(struct drm_color_lut)) {
++		DRM_DEBUG_ATOMIC("%s: invalid gamma LUT size %zu, expected %zu\n",
++				dpu_crtc->name, crtc_state->gamma_lut->length,
++				DPU_GAMMA_LUT_SIZE * sizeof(struct drm_color_lut));
++		return -EINVAL;
++	}
++
+ 	/* don't reallocate resources if only ACTIVE has beeen changed */
+ 	if (crtc_state->mode_changed || crtc_state->connectors_changed ||
+ 	    crtc_state->color_mgmt_changed) {
+-- 
+2.56.0
+

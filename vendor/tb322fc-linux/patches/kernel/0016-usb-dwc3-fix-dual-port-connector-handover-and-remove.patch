@@ -1,0 +1,55 @@
+From 0795e4e0c304b0312c1cfa91ff0763eb31c089da Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sat, 26 Sep 2026 03:29:48 +0800
+Subject: [PATCH 16/82] usb: dwc3: fix dual-port connector handover and remove
+ permanent error latch
+
+---
+ drivers/usb/dwc3/core.c | 7 ++-----
+ drivers/usb/dwc3/drd.c  | 5 +----
+ 2 files changed, 3 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/usb/dwc3/core.c b/drivers/usb/dwc3/core.c
+index 4212ce70edc171f9b8044f334f3f0cbe89db66f4..769b6f1d586c789993d5e730cb40fc272fac88a0 100644
+--- a/drivers/usb/dwc3/core.c
++++ b/drivers/usb/dwc3/core.c
+@@ -224,8 +224,8 @@ static void __dwc3_set_mode(struct work_struct *work)
+ 	}
+ 	spin_unlock_irqrestore(&dwc->lock, flags);
+ 
+-	if (mux && READ_ONCE(mux->error))
+-		goto unlock;
++	if (mux)
++		WRITE_ONCE(mux->error, 0);
+ 
+ 	ret = pm_runtime_resume_and_get(dwc->dev);
+ 	if (ret < 0)
+@@ -267,9 +267,6 @@ static void __dwc3_set_mode(struct work_struct *work)
+ 	}
+ 
+ 	if (mux) {
+-		ret = dwc3_check_halted(dwc);
+-		if (ret)
+-			goto mode_failed;
+ 		ret = dwc3_pre_set_role(dwc, mux_role);
+ 		if (ret)
+ 			goto mode_failed;
+diff --git a/drivers/usb/dwc3/drd.c b/drivers/usb/dwc3/drd.c
+index eb22b3d59d2b0ae5e1551b74957f93176f15e4c5..97957c98730164c49775441d7904082fc83edc61 100644
+--- a/drivers/usb/dwc3/drd.c
++++ b/drivers/usb/dwc3/drd.c
+@@ -523,10 +523,7 @@ static int dwc3_mux_role_set(struct usb_role_switch *sw, enum usb_role role)
+ 		ret = -ESHUTDOWN;
+ 		goto out;
+ 	}
+-	if (READ_ONCE(mux->error)) {
+-		ret = READ_ONCE(mux->error);
+-		goto out;
+-	}
++	WRITE_ONCE(mux->error, 0);
+ 
+ 	port->role = role;
+ 	if (mux->ports[0].role != USB_ROLE_NONE)
+-- 
+2.56.0
+

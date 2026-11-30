@@ -1,0 +1,33 @@
+From 2682268baceef0d4704a9b7f9054ca7410b22c51 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sat, 26 Sep 2026 00:52:57 +0800
+Subject: [PATCH 14/82] drm/panel: nt36536: wait before resetting a sleeping
+ panel
+
+Keep a 70 ms delay between the shutdown DCS commands and reset,
+following the elden CSOT reference sequence. A local DPMS comparison
+kept the delayed panel off for 30 seconds while the zero-delay control
+rebooted during the off interval.
+
+This is a panel timing change only. Post-ON networking and native
+s2idle remain unresolved; do not claim a complete suspend/resume fix.
+---
+ drivers/gpu/drm/panel/panel-novatek-nt36536.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36536.c b/drivers/gpu/drm/panel/panel-novatek-nt36536.c
+index eecda2f3b8ffb7d80720cd1032ebe13b5c369d06..0ba606bbbe2b17b1a383e50596a4666d0781dc4b 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36536.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36536.c
+@@ -153,6 +153,8 @@ static int novatek_unprepare(struct drm_panel *panel)
+ 	if (ret < 0)
+ 		dev_err(dev, "Failed to un-initialize panel: %d\n", ret);
+ 
++	/* Allow the panel to enter sleep before asserting reset. */
++	msleep(70);
+ 	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
+ 	regulator_bulk_disable(ARRAY_SIZE(novatek_supplies), ctx->supplies);
+ 
+-- 
+2.56.0
+

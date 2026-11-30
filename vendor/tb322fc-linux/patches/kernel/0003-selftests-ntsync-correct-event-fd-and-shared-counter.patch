@@ -1,0 +1,37 @@
+From a98a74eb5925dac635088c477eb2e96cd9569f93 Mon Sep 17 00:00:00 2001
+From: GEEKiDoS <geek_ds@foxmail.com>
+Date: Sun, 13 Sep 2026 10:03:59 +0800
+Subject: [PATCH 03/82] selftests: ntsync: correct event fd and shared counter
+ checks
+
+Originally authored by GEEKiDoS <geek_ds@foxmail.com> for the Lenovo Legion Y700 Gen4 bring-up.
+---
+ tools/testing/selftests/drivers/ntsync/ntsync.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/tools/testing/selftests/drivers/ntsync/ntsync.c b/tools/testing/selftests/drivers/ntsync/ntsync.c
+index e6a37214aa46141458e3f8352785428a0dcab179..6732cda08889cdb06ee7b7c78b3f8daa81bff324 100644
+--- a/tools/testing/selftests/drivers/ntsync/ntsync.c
++++ b/tools/testing/selftests/drivers/ntsync/ntsync.c
+@@ -968,7 +968,7 @@ TEST(wake_all)
+ 	auto_event_args.manual = false;
+ 	auto_event_args.signaled = true;
+ 	objs[3] = ioctl(fd, NTSYNC_IOC_CREATE_EVENT, &auto_event_args);
+-	EXPECT_EQ(0, objs[3]);
++	EXPECT_LE(0, objs[3]);
+ 
+ 	wait_args.timeout = get_abs_timeout(1000);
+ 	wait_args.objs = (uintptr_t)objs;
+@@ -1271,7 +1271,8 @@ TEST(alert_all)
+ #define STRESS_LOOPS 10000
+ #define STRESS_THREADS 4
+ 
+-static unsigned int stress_counter;
++/* The ioctl-based mutex is invisible to the compiler. */
++static volatile unsigned int stress_counter;
+ static int stress_device, stress_start_event, stress_mutex;
+ 
+ static void *stress_thread(void *arg)
+-- 
+2.56.0
+

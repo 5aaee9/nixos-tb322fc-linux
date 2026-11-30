@@ -1,0 +1,66 @@
+From d5b2c243ad595a616792487801e2deb7de1308ca Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sat, 17 Oct 2026 18:51:40 +0800
+Subject: [PATCH 82/82] usb: dwc3: make the shared data-port handover
+ asynchronous
+
+Avoid waiting for drd_work on system_freezable_wq from the connector role callback. Preserve errors until the worker starts a new attempt, allow failed same-role requests to retry, and report the installed controller role while a request is pending. Handover errors remain recorded and logged by the worker.
+
+Adapt the asynchronous handover fix from the sibling project M3 v2 series, retaining this device policy: data on the long-edge port (port 0) wins. Do not import the timestamp-based oldest-request policy or replace the existing runtime-PM/error unwind paths.
+
+Source: https://github.com/xiaquwan1001/lenovo-legion-y700-gen4-tb322fc-elden-linux/blob/ad4a1123b2a97c6c5bbb9920498cf5e7451069b4/patches/upstream/m3-v2-2026-10-17/0002-usb-dwc3-support-two-connectors-sharing-one-HS-data.patch
+---
+ drivers/usb/dwc3/drd.c | 23 ++++++++++++++++++-----
+ 1 file changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/usb/dwc3/drd.c b/drivers/usb/dwc3/drd.c
+index d01664b5c974c0784804364d964f749d5a01ab8d..ef567d567315cc5b2d41ee0ccc24b8717390f99e 100644
+--- a/drivers/usb/dwc3/drd.c
++++ b/drivers/usb/dwc3/drd.c
+@@ -523,7 +523,6 @@ static int dwc3_mux_role_set(struct usb_role_switch *sw, enum usb_role role)
+ 		ret = -ESHUTDOWN;
+ 		goto out;
+ 	}
+-	WRITE_ONCE(mux->error, 0);
+ 
+ 	port->role = role;
+ 	if (mux->ports[0].role != USB_ROLE_NONE)
+@@ -553,8 +552,12 @@ static int dwc3_mux_role_set(struct usb_role_switch *sw, enum usb_role role)
+ 	dwc->desired_dr_role = mode;
+ 	spin_unlock_irqrestore(&dwc->lock, flags);
+ 	queue_work(system_freezable_wq, &dwc->drd_work);
+-	flush_work(&dwc->drd_work);
+-	ret = READ_ONCE(mux->error);
++	/*
++	 * Role changes are asynchronous, as with a single connector. Waiting
++	 * for a freezable worker here can deadlock system suspend. The worker
++	 * records and logs handover failures; a later request may retry them.
++	 */
++	ret = 0;
+ out:
+ 	mutex_unlock(&mux->lock);
+ 	return ret;
+@@ -569,8 +572,18 @@ static enum usb_role dwc3_mux_role_get(struct usb_role_switch *sw)
+ 
+ 	mutex_lock(&mux->lock);
+ 	spin_lock_irqsave(&port->dwc->lock, flags);
+-	if (!READ_ONCE(mux->error) && mux->active_port == port->state)
+-		role = port->role;
++	if (!READ_ONCE(mux->error) && mux->active_port == port->state &&
++	    port->role != USB_ROLE_NONE) {
++		/* Report the installed role, not a pending asynchronous request. */
++		switch (port->dwc->current_dr_role) {
++		case DWC3_GCTL_PRTCAP_HOST:
++			role = USB_ROLE_HOST;
++			break;
++		case DWC3_GCTL_PRTCAP_DEVICE:
++			role = USB_ROLE_DEVICE;
++			break;
++		}
++	}
+ 	spin_unlock_irqrestore(&port->dwc->lock, flags);
+ 	mutex_unlock(&mux->lock);
+ 	return role;
+-- 
+2.56.0
+

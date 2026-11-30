@@ -1,0 +1,68 @@
+From b8ad27c02ab0d9d48fbf9698a7bd19ab9a84ac15 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sun, 27 Sep 2026 15:33:22 +0800
+Subject: [PATCH 20/82] usb: typec: ucsi: Y700: let a USB-less power source
+ yield the shared DWC3 mux
+
+The Y700's two USB-C connectors share one DWC3 controller and the long-edge
+port wins whenever its usb_role is non-NONE. A power-only charger on the
+long edge reports a UFP/DFP partner type with PARTNER_FLAG_USB clear while
+the tablet sinks power from it (PWR_DIR clear). ucsi_partner_has_usb()
+treats every UFP/DFP as USB-capable (commit a2a5922e1), so the charger
+claimed USB_ROLE_HOST on port0, took the mux and starved the short-edge
+GameSir Legion G9 gamepad.
+
+Measured on TB322FC (long edge / short edge):
+  gamepad : type=UFP usb=1 pwrdir=1 pwrop=DEFAULT bc=0 -> role=HOST
+  PC      : type=DFP usb=1 pwrdir=0 pwrop=DEFAULT bc=0 -> role=DEVICE
+  charger : type=UFP usb=0 pwrdir=0 pwrop=PD      bc=1 -> role=NONE (fixed)
+
+Gate the type-based inference on PWR_DIR: only a partner that powers the
+tablet and has no USB flag yields USB_ROLE_NONE. Non-PD peripherals that
+the tablet powers (PWR_DIR set) keep their host role, and data-capable
+hosts still win the long edge.
+---
+ drivers/usb/typec/ucsi/ucsi.c | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/drivers/usb/typec/ucsi/ucsi.c b/drivers/usb/typec/ucsi/ucsi.c
+index 7f86dac3df43e15a69e4f3d95e6fd1e9e81e34c6..a26a99d4a88eae8b972a0966e5001cfa967fefd0 100644
+--- a/drivers/usb/typec/ucsi/ucsi.c
++++ b/drivers/usb/typec/ucsi/ucsi.c
+@@ -37,6 +37,16 @@
+  */
+ #define UCSI_SWAP_TIMEOUT_MS	5000
+ 
++/*
++ * Y700 (Lenovo Legion Y700 Gen4, SM8750): the two USB-C connectors share one
++ * DWC3 controller and the long-edge port always wins. A power-only charger
++ * reports no PARTNER_FLAG_USB while the tablet sinks power from it, yet the
++ * PMIC UCSI firmware still gives it a UFP/DFP partner type, so the kernel
++ * claims USB_ROLE_HOST/DEVICE for the long edge and starves the short-edge
++ * gamepad. Such a USB-less power source yields USB_ROLE_NONE - see
++ * ucsi_partner_has_usb().
++ */
++
+ void ucsi_notify_common(struct ucsi *ucsi, u32 cci)
+ {
+ 	/* Ignore bogus data in CCI if busy indicator is set. */
+@@ -1336,6 +1346,16 @@ static bool ucsi_partner_has_usb(struct ucsi_connector *con)
+ 	if (UCSI_CONSTAT(con, PARTNER_FLAG_USB))
+ 		return true;
+ 
++	/*
++	 * Y700: a power-only charger reports no USB flag while the tablet sinks
++	 * power from it (PWR_DIR clear). Treat it as non-USB so it does not claim
++	 * the shared DWC3 (as USB_ROLE_HOST/DEVICE) and starve the short-edge
++	 * gamepad. Only power-source partners are affected, so non-PD peripherals
++	 * that the tablet powers (PWR_DIR set) keep their host role.
++	 */
++	if (!UCSI_CONSTAT(con, PWR_DIR))
++		return false;
++
+ 	partner_type = UCSI_CONSTAT(con, PARTNER_TYPE);
+ 	if (partner_type == UCSI_CONSTAT_PARTNER_TYPE_UFP ||
+ 	    partner_type == UCSI_CONSTAT_PARTNER_TYPE_CABLE_AND_UFP ||
+-- 
+2.56.0
+

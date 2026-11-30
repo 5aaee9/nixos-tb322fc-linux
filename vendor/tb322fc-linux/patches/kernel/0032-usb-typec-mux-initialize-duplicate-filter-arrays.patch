@@ -1,0 +1,38 @@
+From 0a7beb1010c8370a1e9af76fde5b4a93b3c54490 Mon Sep 17 00:00:00 2001
+From: Anze <aanzdev@gmail.com>
+Date: Mon, 5 Oct 2026 00:05:31 +0800
+Subject: [PATCH 32/82] usb: typec: mux: initialize duplicate-filter arrays
+
+The switch and mux match callbacks scan every slot in the output arrays
+to skip duplicates. fwnode_connection_find_matches() populates those arrays
+incrementally without clearing them first, so a valid device can be
+discarded by a comparison against an uninitialized stack value.
+
+Zero-initialize both arrays before passing them to the lookup helper.
+Linux 7.2.6 already defers probing when either provider is not registered.
+
+Ported from armada-os/armada packages/kernel/patches/0517. The switch half
+was already present in this tree (arm64: qcom: add Lenovo Legion Tab Y700
+Gen4 support); this adds the missing mux half.
+
+Signed-off-by: Anze <aanzdev@gmail.com>
+---
+ drivers/usb/typec/mux.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/usb/typec/mux.c b/drivers/usb/typec/mux.c
+index 4f540ca061b108b2134f35d7c7b27d568717725d..37f87d3d6b926d76bc136968aed7a8c1ecd5d9a1 100644
+--- a/drivers/usb/typec/mux.c
++++ b/drivers/usb/typec/mux.c
+@@ -319,7 +319,7 @@ static void *typec_mux_match(const struct fwnode_handle *fwnode,
+  */
+ struct typec_mux *fwnode_typec_mux_get(struct fwnode_handle *fwnode)
+ {
+-	struct typec_mux_dev *mux_devs[TYPEC_MUX_MAX_DEVS];
++	struct typec_mux_dev *mux_devs[TYPEC_MUX_MAX_DEVS] = {};
+ 	struct typec_mux *mux;
+ 	int count;
+ 	int err;
+-- 
+2.56.0
+

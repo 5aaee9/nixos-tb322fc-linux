@@ -1,0 +1,50 @@
+From d1b5b75f312e5cd38b0e06e40fe915fa88affe8f Mon Sep 17 00:00:00 2001
+From: virtudude <virtudude@protonmail.com>
+Date: Mon, 5 Oct 2026 00:03:53 +0800
+Subject: [PATCH 24/82] drm/msm/dsi/phy: initialize PLL bias when enabling the
+ PHY
+
+PHY enable establishes a PLL bias reference and sets the power bits, but
+leaves PLL_SYSTEM_MUXES uninitialized. Subsequent bias gets skip the
+register writes because the reference is already held, including the
+slave bias get during bonded PLL prepare.
+
+Initialize PLL_SYSTEM_MUXES while establishing the PHY reference and allow
+the bias to settle before continuing. The existing reference stays held
+across host power on, so temporary clock operations cannot power down the
+PLL and lose its register contents.
+
+This replaces the earlier local workaround, which reverted the refcount in
+dsi_pll_enable_pll_bias() entirely and restored the always-program bias
+behaviour that upstream had reverted (5de981b7d) because it breaks
+non-bonded DSI. Initialising SYSTEM_MUXES at PHY enable keeps the
+refcounted bias intact while still giving the bonded link's slave PLL a
+valid PLL_SYSTEM_MUXES, so the Y700's bonded panel gets a valid video
+stream.
+
+Ported from armada-os/armada packages/kernel/patches/0048b.
+
+Fixes: cb55f39bf7b1 ("drm/msm/dsi/phy: Fix reading zero as PLL rates when unprepared")
+Link: https://www.mail-archive.com/dri-devel@lists.freedesktop.org/msg638716.html
+Signed-off-by: virtudude <virtudude@protonmail.com>
+---
+ drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+index 1fc3b4f0c0ba9f1f193e3d76d7432daa73afc941..2d1dc319476790ff8532c91303220eab1920e2bf 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+@@ -1144,7 +1144,9 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
+ 	data = DSI_7nm_PHY_CMN_CTRL_0_DIGTOP_PWRDN_B |
+ 	       DSI_7nm_PHY_CMN_CTRL_0_PLL_SHUTDOWNB;
+ 	writel(data, base + REG_DSI_7nm_PHY_CMN_CTRL_0);
++	writel(0xc0, phy->pll_base + REG_DSI_7nm_PHY_PLL_SYSTEM_MUXES);
+ 	spin_unlock_irqrestore(&pll->pll_enable_lock, flags);
++	ndelay(250);
+ 
+ 	/* Assert PLL core reset */
+ 	writel(0x00, base + REG_DSI_7nm_PHY_CMN_PLL_CNTRL);
+-- 
+2.56.0
+

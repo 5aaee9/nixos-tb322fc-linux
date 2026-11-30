@@ -16,8 +16,8 @@ let
   '';
 in pkgs.buildLinux {
   inherit src;
-  version = "7.2.0";
-  modDirVersion = "7.2.0-y700-nixos";
+  version = "7.2.15";
+  modDirVersion = "7.2.15-y700-nixos";
   defconfig = "y700_defconfig";
   enableCommonConfig = true;
   autoModules = true;

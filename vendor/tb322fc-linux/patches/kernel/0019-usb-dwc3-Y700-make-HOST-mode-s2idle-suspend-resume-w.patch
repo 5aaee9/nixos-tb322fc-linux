@@ -1,0 +1,584 @@
+From 0873264d2159d7395a7532c9c22087a641df1e91 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sun, 27 Sep 2026 15:33:22 +0800
+Subject: [PATCH 19/82] usb: dwc3: Y700: make HOST-mode s2idle suspend/resume
+ work
+
+On the Lenovo Legion Y700 Gen4 (TB322FC, SM8750 "elden") the two USB-C
+connectors share one DWC3/xHCI controller, and HOST-mode s2idle resume
+never worked: every cycle either failed the xHCI reset (HCRST/CNR never
+cleared, PM resume -110) or resumed only to lose the attached device.
+
+The qcom glue gates GCC_USB30_PRIM_MASTER_CLK on suspend and the DWC3/xHCI
+registers are not retention-capable with that clock gated, so the
+controller comes back from s2idle with its state gone. Marking it
+needs_full_reinit makes system suspend really power the core down
+(dwc3_core_exit) and rebuild it from scratch on resume; from that point on
+xhci_reset() completes and the attached device re-enumerates.
+
+Three coupled changes:
+
+* dwc3-qcom: set probe_data.properties.needs_full_reinit, so suspend takes
+  dwc3_core_exit() and resume rebuilds the core.
+* dwc3-qcom: when needs_full_reinit, force wakeup_source = false. USB
+  remote wakeup is impossible once the core is powered off, and leaving
+  the device a wakeup source makes resume fail: at xhci_resume() entry
+  USBSTS.CNR is already set and the reset never completes ("CNR never
+  cleared" -> -110). Visible side effect: the a600000.usb/power/wakeup
+  attribute disappears, which is how you confirm it took effect.
+* host: set XHCI_RESET_ON_RESUME and power_lost on the xhci-hcd. With a
+  freshly rebuilt core the state-intact path would restore stale rings
+  into it, so the reset path is required - and it works.
+
+Supporting changes:
+
+* core/dwc3-qcom: take the "did the device keep state" decision from
+  device_may_wakeup(dwc->sysdev) (the glue device, whose wakeup setting we
+  control) instead of dwc->dev.
+* core: reset the core on the heavy resume path before re-initialising it,
+  holding GCTL.CORESOFTRESET for 100 ms like __dwc3_set_mode() does
+  (DWC_usb31/32 need >=50 ms; a 10 ms pulse leaves the core mid-reset so
+  the xHC never comes up halted and HCRST never self-clears).
+* core: re-apply the host PHY bring-up after re-initialising the core.
+* core: re-drive the port-select mux GPIO at the end of resume.
+* core: in __dwc3_set_mode(), switch the mux even when the desired role is
+  unchanged but the active port differs, and always pulse CORESOFTRESET
+  when switching roles.
+* xhci: do not abort xhci_reset() when the host is not halted (force it
+  per spec), do not fail the whole probe when the initial halt times out,
+  and fail xhci_gen_setup() cleanly when the CAP registers read back as 0
+  (the DWC3 core is not up) instead of walking bogus state.
+* xhci-ext-caps: raise XHCI_MAX_HALT_USEC to 100 ms, which a role switch
+  can need.
+
+Approaches that were tried and are NOT part of this fix: BCR-resetting the
+core on resume (it reverts GCTL.PRTCAPDIR while the core is not re-inited),
+the vendor "minimal" resume (core reset + PHY bring-up, no dwc3_core_init),
+a full PHY power-cycle, letting HOST resume take the stock fast path, and
+rebuilding the xhci-hcd on resume instead of resuming it - the last one is
+actively harmful: dwc3_host_exit() wedges the core (GSNPSID reads 0) so
+the rebuilt host never probes and resume fails -ENODEV.
+
+Verified in the default configuration on TB322FC: the core is powered down
+and rebuilt, xhci_resume() takes the reset path, USB and WiFi come back and
+boot_id is unchanged across cycles.
+
+Note: the GameSir Legion G9 gamepad has its own idle auto-sleep (~60-120 s)
+that detaches it from the bus during a long suspend; pressing a button on
+the controller brings it straight back. That is device behaviour, not a
+host bug.
+---
+ drivers/usb/dwc3/core.c          | 180 ++++++++++++++++++++++---------
+ drivers/usb/dwc3/drd.c           |  12 ++-
+ drivers/usb/dwc3/dwc3-qcom.c     |  33 +++++-
+ drivers/usb/dwc3/host.c          |  34 +++++-
+ drivers/usb/host/xhci-ext-caps.h |   4 +-
+ drivers/usb/host/xhci.c          |  25 +++--
+ 6 files changed, 221 insertions(+), 67 deletions(-)
+
+diff --git a/drivers/usb/dwc3/core.c b/drivers/usb/dwc3/core.c
+index 769b6f1d586c789993d5e730cb40fc272fac88a0..fae6427888c67cd313baaa7c330d27a698b4d014 100644
+--- a/drivers/usb/dwc3/core.c
++++ b/drivers/usb/dwc3/core.c
+@@ -157,51 +157,14 @@ void dwc3_set_prtcap(struct dwc3 *dwc, u32 mode, bool ignore_susphy)
+ 	reg &= ~(DWC3_GCTL_PRTCAPDIR(DWC3_GCTL_PRTCAP_OTG));
+ 	reg |= DWC3_GCTL_PRTCAPDIR(mode);
+ 	dwc3_writel(dwc, DWC3_GCTL, reg);
++	dwc3_readl(dwc, DWC3_GCTL);
+ 
+ 	dwc->current_dr_role = mode;
+ 	trace_dwc3_set_prtcap(dwc, mode);
+ }
+ EXPORT_SYMBOL_GPL(dwc3_set_prtcap);
+ 
+-/* Removal callbacks cannot report halt errors. Do not reroute a running core. */
+-static int dwc3_check_halted(struct dwc3 *dwc)
+-{
+-	struct resource *res = &dwc->xhci_resources[0];
+-	void __iomem *base;
+-	u32 reg, offset, command;
+ 
+-	switch (dwc->current_dr_role) {
+-	case DWC3_GCTL_PRTCAP_HOST:
+-		if (res->flags & IORESOURCE_MEM_NONPOSTED)
+-			base = ioremap_np(res->start, resource_size(res));
+-		else
+-			base = ioremap(res->start, resource_size(res));
+-		if (!base)
+-			return -ENOMEM;
+-		reg = readl(base);
+-		offset = XHCI_HC_LENGTH(reg);
+-		if (reg == U32_MAX || !offset) {
+-			iounmap(base);
+-			return -EIO;
+-		}
+-		reg = readl(base + offset + XHCI_STS_OFFSET);
+-		command = readl(base + offset + XHCI_CMD_OFFSET);
+-		iounmap(base);
+-		if (reg == U32_MAX || command == U32_MAX)
+-			return -EIO;
+-		if (!(reg & XHCI_STS_HALT) || (reg & XHCI_STS_CNR) ||
+-		    (command & (XHCI_CMD_RUN | XHCI_CMD_RESET)))
+-			return -EBUSY;
+-		return 0;
+-	case DWC3_GCTL_PRTCAP_DEVICE:
+-		reg = dwc3_readl(dwc, DWC3_DSTS);
+-		if (reg == U32_MAX)
+-			return -EIO;
+-		return reg & DWC3_DSTS_DEVCTRLHLT ? 0 : -EBUSY;
+-	default:
+-		return 0;
+-	}
+-}
+ 
+ static void __dwc3_set_mode(struct work_struct *work)
+ {
+@@ -237,10 +200,20 @@ static void __dwc3_set_mode(struct work_struct *work)
+ 	if (!desired_dr_role)
+ 		goto out;
+ 
+-	if (desired_dr_role == dwc->current_dr_role &&
+-	    (!mux || mux_port == mux->active_port)) {
+-		if (mux)
++	if (desired_dr_role == dwc->current_dr_role) {
++		if (mux && mux_port != mux->active_port) {
++			ret = dwc3_pre_set_role(dwc, mux_role);
++			if (ret)
++				goto mode_failed;
++			ret = gpiod_direction_output(mux->select, mux_port);
++			if (ret)
++				goto mode_failed;
++			spin_lock_irqsave(&dwc->lock, flags);
++			mux->active_port = mux_port;
++			spin_unlock_irqrestore(&dwc->lock, flags);
++		} else if (mux) {
+ 			ret = dwc3_pre_set_role(dwc, mux_role);
++		}
+ 		goto out;
+ 	}
+ 
+@@ -254,6 +227,7 @@ static void __dwc3_set_mode(struct work_struct *work)
+ 	case DWC3_GCTL_PRTCAP_DEVICE:
+ 		dwc3_gadget_exit(dwc);
+ 		dwc3_event_buffers_cleanup(dwc);
++		dwc3_core_soft_reset(dwc);
+ 		break;
+ 	case DWC3_GCTL_PRTCAP_OTG:
+ 		dwc3_otg_exit(dwc);
+@@ -276,9 +250,7 @@ static void __dwc3_set_mode(struct work_struct *work)
+ 	 * When current_dr_role is not set, there's no role switching.
+ 	 * Only perform GCTL.CoreSoftReset when there's DRD role switching.
+ 	 */
+-	if (dwc->current_dr_role && ((DWC3_IP_IS(DWC3) ||
+-			DWC3_VER_IS_PRIOR(DWC31, 190A)) &&
+-			desired_dr_role != DWC3_GCTL_PRTCAP_OTG)) {
++	if (dwc->current_dr_role && desired_dr_role != DWC3_GCTL_PRTCAP_OTG) {
+ 		reg = dwc3_readl(dwc, DWC3_GCTL);
+ 		reg |= DWC3_GCTL_CORESOFTRESET;
+ 		dwc3_writel(dwc, DWC3_GCTL, reg);
+@@ -314,6 +286,20 @@ static void __dwc3_set_mode(struct work_struct *work)
+ 
+ 	switch (desired_dr_role) {
+ 	case DWC3_GCTL_PRTCAP_HOST:
++		msleep(20);
++
++		for (i = 0; i < dwc->num_usb2_ports; i++) {
++			reg = dwc3_readl(dwc, DWC3_GUSB2PHYCFG(i));
++			reg |= DWC3_GUSB2PHYCFG_PHYSOFTRST;
++			dwc3_writel(dwc, DWC3_GUSB2PHYCFG(i), reg);
++		}
++		udelay(20);
++		for (i = 0; i < dwc->num_usb2_ports; i++) {
++			reg = dwc3_readl(dwc, DWC3_GUSB2PHYCFG(i));
++			reg &= ~DWC3_GUSB2PHYCFG_PHYSOFTRST;
++			dwc3_writel(dwc, DWC3_GUSB2PHYCFG(i), reg);
++		}
++
+ 		for (i = 0; i < dwc->num_usb2_ports; i++) {
+ 			ret = phy_set_mode(dwc->usb2_generic_phy[i], PHY_MODE_USB_HOST);
+ 			if (ret)
+@@ -382,7 +368,6 @@ static void __dwc3_set_mode(struct work_struct *work)
+ 		WRITE_ONCE(mux->error, ret);
+ 		dev_err(dwc->dev, "connector handover failed: %d\n", ret);
+ 	}
+-unlock:
+ 	mutex_unlock(&dwc->mutex);
+ }
+ 
+@@ -2598,7 +2583,7 @@ static int dwc3_suspend_common(struct dwc3 *dwc, pm_message_t msg)
+ 		break;
+ 	case DWC3_GCTL_PRTCAP_HOST:
+ 		if (!PMSG_IS_AUTO(msg) &&
+-		    (!device_may_wakeup(dwc->dev) || dwc->needs_full_reinit)) {
++		    (!device_may_wakeup(dwc->sysdev) || dwc->needs_full_reinit)) {
+ 			dwc3_core_exit(dwc);
+ 			break;
+ 		}
+@@ -2645,6 +2630,60 @@ static int dwc3_suspend_common(struct dwc3 *dwc, pm_message_t msg)
+ 	return 0;
+ }
+ 
++/*
++ * Y700: the DWC3 core has to be reset before it is re-initialised after
++ * s2idle. __dwc3_set_mode() holds GCTL.CORESOFTRESET for 100 ms because
++ * DWC_usb31/32 "may need at least 50ms" for the internal clocks to
++ * synchronise; pulsing it for only 10 ms leaves the core mid-reset, so the
++ * xHC never comes up halted and xhci_reset()'s HCRST handshake never
++ * completes.
++ */
++static void dwc3_core_reset_for_resume(struct dwc3 *dwc)
++{
++	u32 reg;
++
++	reg = dwc3_readl(dwc, DWC3_GCTL);
++	reg |= DWC3_GCTL_CORESOFTRESET;
++	dwc3_writel(dwc, DWC3_GCTL, reg);
++	msleep(100);
++	reg = dwc3_readl(dwc, DWC3_GCTL);
++	reg &= ~DWC3_GCTL_CORESOFTRESET;
++	dwc3_writel(dwc, DWC3_GCTL, reg);
++	udelay(20);
++}
++
++/* Re-apply the host PHY bring-up __dwc3_set_mode() does before dwc3_host_init(). */
++static void dwc3_host_phy_reinit(struct dwc3 *dwc)
++{
++	u32 reg;
++	int i, ret;
++
++	dwc3_set_prtcap(dwc, DWC3_GCTL_PRTCAP_HOST, true);
++	msleep(20);
++
++	for (i = 0; i < dwc->num_usb2_ports; i++) {
++		reg = dwc3_readl(dwc, DWC3_GUSB2PHYCFG(i));
++		reg |= DWC3_GUSB2PHYCFG_PHYSOFTRST;
++		dwc3_writel(dwc, DWC3_GUSB2PHYCFG(i), reg);
++	}
++	udelay(20);
++	for (i = 0; i < dwc->num_usb2_ports; i++) {
++		reg = dwc3_readl(dwc, DWC3_GUSB2PHYCFG(i));
++		reg &= ~DWC3_GUSB2PHYCFG_PHYSOFTRST;
++		dwc3_writel(dwc, DWC3_GUSB2PHYCFG(i), reg);
++	}
++	for (i = 0; i < dwc->num_usb2_ports; i++) {
++		ret = phy_set_mode(dwc->usb2_generic_phy[i], PHY_MODE_USB_HOST);
++		if (ret)
++			dev_err(dwc->dev, "host resume: usb2 phy_set_mode ret=%d\n", ret);
++	}
++	for (i = 0; i < dwc->num_usb3_ports; i++) {
++		ret = phy_set_mode(dwc->usb3_generic_phy[i], PHY_MODE_USB_HOST);
++		if (ret)
++			dev_err(dwc->dev, "host resume: usb3 phy_set_mode ret=%d\n", ret);
++	}
++}
++
+ static int dwc3_resume_common(struct dwc3 *dwc, pm_message_t msg)
+ {
+ 	int		ret;
+@@ -2662,13 +2701,50 @@ static int dwc3_resume_common(struct dwc3 *dwc, pm_message_t msg)
+ 		break;
+ 	case DWC3_GCTL_PRTCAP_HOST:
+ 		if (!PMSG_IS_AUTO(msg) &&
+-		    (!device_may_wakeup(dwc->dev) || dwc->needs_full_reinit)) {
++		    (!device_may_wakeup(dwc->sysdev) || dwc->needs_full_reinit)) {
++			/*
++			 * The controller does not retain its state across system
++			 * suspend on this platform (the glue gates its clocks), so
++			 * restore the core here before xhci_resume() runs. The xHC
++			 * is reset on resume, which requires a live core.
++			 *
++			 * The HOST fast-path suspend also drops the PHY providers'
++			 * runtime PM references (phy_pm_runtime_put_sync), so
++			 * re-acquire them before touching the PHYs/core. Without the
++			 * matching get_sync() the refcount leaks on every system
++			 * suspend: once the QMP PHY provider runtime-suspends it
++			 * gates the PIPE clock (and enables autonomous mode), and
++			 * xhci_reset()'s HCRST handshake then never completes, so
++			 * PM resume fails with -110. Skip this when suspend powered
++			 * the core down through dwc3_core_exit(), where the PHY refs
++			 * were not dropped.
++			 */
++			if (device_may_wakeup(dwc->sysdev) && !dwc->needs_full_reinit) {
++				for (i = 0; i < dwc->num_usb2_ports; i++)
++					phy_pm_runtime_get_sync(dwc->usb2_generic_phy[i]);
++				for (i = 0; i < dwc->num_usb3_ports; i++)
++					phy_pm_runtime_get_sync(dwc->usb3_generic_phy[i]);
++			}
++
++			dwc3_core_reset_for_resume(dwc);
++
+ 			ret = dwc3_core_init_for_resume(dwc);
+ 			if (ret)
+ 				return ret;
+-			dwc3_set_prtcap(dwc, DWC3_GCTL_PRTCAP_HOST, true);
++
++			dwc3_host_phy_reinit(dwc);
+ 			break;
+ 		}
++		/*
++		 * The fast path deliberately does not re-init the core, so it must
++		 * at least make sure the core is still routed to the host block.
++		 * Anything that reset the core behind our back (the glue's BCR
++		 * pulse, a power collapse) reverts GCTL.PRTCAPDIR to its reset
++		 * default, and with PRTCAPDIR != HOST the xHC is not connected to
++		 * the PHY at all: it then refuses to halt and xhci_reset()'s HCRST
++		 * handshake never completes (PM resume fails with -110).
++		 */
++		dwc3_set_prtcap(dwc, DWC3_GCTL_PRTCAP_HOST, true);
+ 		/* Restore GUSB2PHYCFG bits that were modified in suspend */
+ 		for (i = 0; i < dwc->num_usb2_ports; i++) {
+ 			reg = dwc3_readl(dwc, DWC3_GUSB2PHYCFG(i));
+@@ -2715,6 +2791,11 @@ static int dwc3_resume_common(struct dwc3 *dwc, pm_message_t msg)
+ 		dwc3_enable_susphy(dwc, dwc->susphy_state);
+ 	}
+ 
++	/* The port-select mux may have been re-driven as an output by the
++	 * role switch; make sure it still selects the active connector. */
++	if (dwc->role_mux && dwc->role_mux->select && dwc->role_mux->active_port >= 0)
++		gpiod_direction_output(dwc->role_mux->select, dwc->role_mux->active_port);
++
+ 	return 0;
+ }
+ 
+@@ -2838,6 +2919,9 @@ int dwc3_pm_resume(struct dwc3 *dwc)
+ 
+ 	pinctrl_pm_select_default_state(dev);
+ 
++	if (dwc->role_mux && dwc->role_mux->select && dwc->role_mux->active_port >= 0)
++		gpiod_direction_output(dwc->role_mux->select, dwc->role_mux->active_port);
++
+ 	pm_runtime_disable(dev);
+ 	ret = pm_runtime_set_active(dev);
+ 	if (ret)
+diff --git a/drivers/usb/dwc3/drd.c b/drivers/usb/dwc3/drd.c
+index 63efe81b5f0f1f51d5d0f3439758a27660954e05..d01664b5c974c0784804364d964f749d5a01ab8d 100644
+--- a/drivers/usb/dwc3/drd.c
++++ b/drivers/usb/dwc3/drd.c
+@@ -533,11 +533,6 @@ static int dwc3_mux_role_set(struct usb_role_switch *sw, enum usb_role role)
+ 	else
+ 		selected = 0;
+ 	selected_role = mux->ports[selected].role;
+-	if (selected == mux->desired_port && selected_role == mux->desired_role) {
+-		ret = 0;
+-		goto out;
+-	}
+-
+ 	if (selected_role == USB_ROLE_HOST ||
+ 	    (selected_role == USB_ROLE_NONE &&
+ 	     dwc->role_switch_default_mode == USB_DR_MODE_HOST))
+@@ -545,6 +540,13 @@ static int dwc3_mux_role_set(struct usb_role_switch *sw, enum usb_role role)
+ 	else
+ 		mode = DWC3_GCTL_PRTCAP_DEVICE;
+ 
++	if (selected == mux->desired_port && selected_role == mux->desired_role &&
++	    mux->active_port == selected && dwc->current_dr_role == mode &&
++	    !READ_ONCE(mux->error)) {
++		ret = 0;
++		goto out;
++	}
++
+ 	spin_lock_irqsave(&dwc->lock, flags);
+ 	mux->desired_port = selected;
+ 	mux->desired_role = selected_role;
+diff --git a/drivers/usb/dwc3/dwc3-qcom.c b/drivers/usb/dwc3/dwc3-qcom.c
+index 86c3270e8232b26678e0888068295f5e12b91610..3c2ae6487f830e6afe31d314d0c1c96b68e3a5cf 100644
+--- a/drivers/usb/dwc3/dwc3-qcom.c
++++ b/drivers/usb/dwc3/dwc3-qcom.c
+@@ -682,25 +682,49 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
+ 	probe_data.res = &res;
+ 	probe_data.ignore_clocks_and_resets = true;
+ 	probe_data.properties = DWC3_DEFAULT_PROPERTIES;
++	/*
++	 * Y700: the glue gates GCC_USB30_PRIM_MASTER_CLK in
++	 * dwc3_qcom_suspend() and the DWC3/xHC registers are not
++	 * retention-capable with the master clock gated, so the controller
++	 * loses state across s2idle. Mark it as needing a full re-init: the
++	 * core is then powered down on system suspend (dwc3_core_exit) and
++	 * rebuilt from scratch on resume. Without this the HOST resume takes
++	 * the "fast path" (no re-init) and the xHC either issues a stale DMA
++	 * (arm-smmu context fault, gamepad fails to enumerate) or cannot
++	 * complete its own reset.
++	 */
++	probe_data.properties.needs_full_reinit = true;
++
++	wakeup_source = of_property_read_bool(dev->of_node, "wakeup-source");
++	/*
++	 * Y700: the controller is powered down on system suspend
++	 * (needs_full_reinit), so it cannot generate a wakeup. Leaving it
++	 * marked as a wakeup source makes the resume fail: at xhci_resume
++	 * entry USBSTS.CNR is already set and the xHC reset then never
++	 * completes ("CNR never cleared" -> -110). Keep it non-wakeup.
++	 */
++	if (probe_data.properties.needs_full_reinit)
++		wakeup_source = false;
++	device_init_wakeup(&pdev->dev, wakeup_source);
++
+ 	ret = dwc3_core_probe(&probe_data);
+ 	if (ret)  {
+ 		ret = dev_err_probe(dev, ret, "failed to register DWC3 Core\n");
+-		goto clk_disable;
++		goto disable_wakeup;
+ 	}
+ 
+ 	ret = dwc3_qcom_interconnect_init(qcom);
+ 	if (ret)
+ 		goto remove_core;
+ 
+-	wakeup_source = of_property_read_bool(dev->of_node, "wakeup-source");
+-	device_init_wakeup(&pdev->dev, wakeup_source);
+-
+ 	qcom->is_suspended = false;
+ 
+ 	return 0;
+ 
+ remove_core:
+ 	dwc3_core_remove(&qcom->dwc);
++disable_wakeup:
++	device_init_wakeup(&pdev->dev, false);
+ clk_disable:
+ 	clk_bulk_disable_unprepare(qcom->num_clocks, qcom->clks);
+ 
+@@ -715,6 +739,7 @@ static void dwc3_qcom_remove(struct platform_device *pdev)
+ 	if (pm_runtime_resume_and_get(qcom->dev) < 0)
+ 		return;
+ 
++	device_init_wakeup(&pdev->dev, false);
+ 	dwc3_core_remove(&qcom->dwc);
+ 	clk_bulk_disable_unprepare(qcom->num_clocks, qcom->clks);
+ 	dwc3_qcom_interconnect_exit(qcom);
+diff --git a/drivers/usb/dwc3/host.c b/drivers/usb/dwc3/host.c
+index 49027a1f391d65a52c065e94a81bee431879459b..4e7f3c2475c2875a00e7f313e013d64bd7b65bd3 100644
+--- a/drivers/usb/dwc3/host.c
++++ b/drivers/usb/dwc3/host.c
+@@ -18,6 +18,24 @@
+ #include "../host/xhci-caps.h"
+ #include "../host/xhci-plat.h"
+ #include "core.h"
++#include "io.h"
++
++#ifndef XHCI_RESET_ON_RESUME
++#define XHCI_RESET_ON_RESUME	BIT_ULL(7)
++#endif
++
++/*
++ * Y700: xhci_resume() must reset the xHC, not restore it.
++ *
++ * Leaving the reset off lets xhci_resume() take the "state intact" path,
++ * which resumes in ~1.6 s with WiFi up but leaves the attached device unable
++ * to enumerate (-108) and the xHC stops responding shortly after. The reset
++ * is required, not optional: dwc3_qcom marks the controller needs_full_reinit,
++ * so it is powered down (dwc3_core_exit) on system suspend and rebuilt from
++ * scratch on resume; the state-intact path would restore stale rings into a
++ * fresh core. With the core properly power-cycled the reset completes cleanly
++ * and the attached device re-enumerates.
++ */
+ 
+ #define XHCI_HCSPARAMS1		0x4
+ #define XHCI_PORTSC_BASE	0x400
+@@ -196,7 +214,12 @@ int dwc3_host_init(struct dwc3 *dwc)
+ 		}
+ 	}
+ 
+-	ret = platform_device_add_data(xhci, &dwc3_xhci_plat_quirk,
++	struct xhci_plat_priv plat_priv = dwc3_xhci_plat_quirk;
++
++	plat_priv.quirks |= XHCI_RESET_ON_RESUME;
++	plat_priv.power_lost = true;
++
++	ret = platform_device_add_data(xhci, &plat_priv,
+ 				       sizeof(struct xhci_plat_priv));
+ 	if (ret)
+ 		goto err;
+@@ -207,6 +230,15 @@ int dwc3_host_init(struct dwc3 *dwc)
+ 		goto err;
+ 	}
+ 
++	if (!xhci->dev.driver) {
++		dev_err(dwc->dev, "failed to probe xHCI device\n");
++		platform_device_del(xhci);
++		ret = -ENODEV;
++		goto err;
++	}
++
++	device_disable_async_suspend(&xhci->dev);
++
+ 	if (dwc->sys_wakeup) {
+ 		/* Restore wakeup setting if switched from device */
+ 		device_wakeup_enable(dwc->sysdev);
+diff --git a/drivers/usb/host/xhci-ext-caps.h b/drivers/usb/host/xhci-ext-caps.h
+index 6ae0111f869ff1e919cfe9c38020a405376889f7..2de8bde65b9958e7eeacaa0c878c22741cfd2686 100644
+--- a/drivers/usb/host/xhci-ext-caps.h
++++ b/drivers/usb/host/xhci-ext-caps.h
+@@ -8,8 +8,8 @@
+  * Some code borrowed from the Linux EHCI driver.
+  */
+ 
+-/* HC should halt within 16 ms, but use 32 ms as some hosts take longer */
+-#define XHCI_MAX_HALT_USEC	(32 * 1000)
++/* HC should halt within 16 ms, but allow up to 100 ms during dynamic role switch */
++#define XHCI_MAX_HALT_USEC	(100 * 1000)
+ /* HC not running - set to 1 when run/stop bit is cleared. */
+ #define XHCI_STS_HALT		(1<<0)
+ 
+diff --git a/drivers/usb/host/xhci.c b/drivers/usb/host/xhci.c
+index 5c759ad28199fd0e303ad56ca7bfd863831c1422..7d60e9b0e433e19c0e9c235fa59972bf59181c7e 100644
+--- a/drivers/usb/host/xhci.c
++++ b/drivers/usb/host/xhci.c
+@@ -38,6 +38,7 @@ module_param(link_quirk, int, S_IRUGO | S_IWUSR);
+ MODULE_PARM_DESC(link_quirk, "Don't clear the chain bit on a link TRB");
+ 
+ static unsigned long long quirks;
++
+ module_param(quirks, ullong, S_IRUGO);
+ MODULE_PARM_DESC(quirks, "Bit flags for quirks to be enabled as default");
+ 
+@@ -192,11 +193,8 @@ int xhci_reset(struct xhci_hcd *xhci, u64 timeout_us)
+ 		return -ENODEV;
+ 	}
+ 
+-	if ((state & STS_HALT) == 0) {
+-		xhci_warn(xhci, "Host controller not halted, aborting reset.\n");
+-		return 0;
+-	}
+-
++	if ((state & STS_HALT) == 0)
++		xhci_warn(xhci, "Host controller not halted, forcing reset per spec.\n");
+ 	xhci_dbg_trace(xhci, trace_xhci_dbg_init, "// Reset the HC");
+ 	command = readl(&xhci->op_regs->command);
+ 	command |= CMD_RESET;
+@@ -5471,6 +5469,19 @@ int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks)
+ 	if (xhci->hci_version > 0x100)
+ 		xhci->hcc_params2 = readl(&xhci->cap_regs->hcc_params2);
+ 
++	/*
++	 * Y700: the DWC3 core loses its state across s2idle (the qcom glue
++	 * gates the USB clocks). If the core is not up when the xHCI platform
++	 * device is probed, the CAP registers read back as 0 and the rest of
++	 * setup walks bogus state (NULL deref in xhci_mem_init). Fail the probe
++	 * cleanly instead of taking down the kernel.
++	 */
++	if (!xhci->hci_version || !hcs_params1) {
++		xhci_err(xhci, "xHC inaccessible (hci_version=%#x hcs_params1=%#x)\n",
++			 xhci->hci_version, hcs_params1);
++		return -ENODEV;
++	}
++
+ 	xhci->dma_mask_bits = 64;
+ 	xhci->max_slots = min(HCS_MAX_SLOTS(hcs_params1), MAX_HC_SLOTS);
+ 	xhci->max_ports = min(HCS_MAX_PORTS(hcs_params1), MAX_HC_PORTS);
+@@ -5497,10 +5508,10 @@ int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks)
+ 		xhci->quirks |= XHCI_LINK_TRB_QUIRK;
+ 	}
+ 
+-	/* Make sure the HC is halted. */
++	/* Make sure the HC is halted. If halt fails (e.g. host error), force reset per spec */
+ 	retval = xhci_halt(xhci);
+ 	if (retval)
+-		return retval;
++		xhci_warn(xhci, "HC halt timed out (%d), attempting reset\n", retval);
+ 
+ 	xhci_zero_64b_regs(xhci);
+ 
+-- 
+2.56.0
+

@@ -1,0 +1,31 @@
+From 16fd513fd7428310114d2a8971b745d0087bfc9f Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sun, 11 Oct 2026 14:26:26 +0800
+Subject: [PATCH 69/82] drm/msm/dpu: sm8750: add the missing DSI GC (gamma)
+ sub-block
+
+Imported from xiaquwan1001/lenovo-legion-y700-gen4-tb322fc-elden-linux patches/0002-sm8750-dspp-gc-gamma.patch.
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c
+index 9a993cdfab85636c18f5b0392377c96b6f3b981b..f9c0be9425a192f7cbdbb1bc2bc99ed5a06f6765 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c
+@@ -428,6 +428,12 @@ static const struct dpu_dspp_sub_blks sdm845_dspp_sblk = {
+ static const struct dpu_dspp_sub_blks sm8750_dspp_sblk = {
+ 	.pcc = {.name = "pcc", .base = 0x1700,
+ 		.len = 0x90, .version = 0x60000},
++	/* GC 块偏移与 SM8650/SDM845 同（0x17c0）；上游 sm8750 目录里漏了，
++	 * 补上后 CRTC 才会暴露 GAMMA_LUT → Night Light / 色温可用。
++	 * 见 dpu_crtc.c: if (dspp->sblk->gc.base) drm_crtc_enable_color_mgmt(...).
++	 */
++	.gc = {.name = "gc", .base = 0x17c0,
++		.len = 0x40, .version = 0x10008},
+ };
+ 
+ /*************************************************************
+-- 
+2.56.0
+

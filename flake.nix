@@ -12,7 +12,7 @@
       flake = false;
     };
     kernel-src = {
-      url = "github:torvalds/linux/8d3ae59288f1e7d58d76558a6ee96d533bc5019f";
+      url = "github:gregkh/linux/497791a0a96b866d90add64041c47acdff49cae6";
       flake = false;
     };
     audioreach-src = {

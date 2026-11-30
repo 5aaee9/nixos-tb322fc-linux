@@ -1,0 +1,35 @@
+From 0e101e26c863fe882e499232485455fe53bd8d97 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Sun, 11 Oct 2026 14:26:27 +0800
+Subject: [PATCH 73/82] wifi: ath12k: shorten the MHI probe timeout to 3s
+
+Imported from xiaquwan1001/lenovo-legion-y700-gen4-tb322fc-elden-linux patches/0001-ath12k-shorten-mhi-timeout.patch.
+---
+ drivers/net/wireless/ath/ath12k/mhi.c | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/ath/ath12k/mhi.c b/drivers/net/wireless/ath/ath12k/mhi.c
+index ee87f00bc5de9617019870e90258caf2bf3b19b9..b2e90c69185ed0713e44e07c78e7bea65fb0d9d8 100644
+--- a/drivers/net/wireless/ath/ath12k/mhi.c
++++ b/drivers/net/wireless/ath/ath12k/mhi.c
+@@ -13,7 +13,16 @@
+ #include "mhi.h"
+ #include "pci.h"
+ 
+-#define MHI_TIMEOUT_DEFAULT_MS	90000
++/*
++ * WCN7861 "Peach" on this board is not ready this early during boot: the
++ * first ath12k PCI probe always waits out this timeout, and because the probe
++ * runs synchronously in the kernel initcall phase it blocks /init (and thus
++ * the USB gadget / console) for the whole duration. 90000 here meant a ~90s
++ * boot delay. The driver is re-probed later via sysfs `bind` once the WCN is
++ * up, which succeeds in well under a second, so a short timeout is safe and
++ * turns the 90s boot stall into ~3s.
++ */
++#define MHI_TIMEOUT_DEFAULT_MS	3000
+ #define OTP_INVALID_BOARD_ID	0xFFFF
+ #define OTP_VALID_DUALMAC_BOARD_ID_MASK		0x1000
+ #define MHI_CB_INVALID	0xff
+-- 
+2.56.0
+

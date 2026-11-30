@@ -1,0 +1,39 @@
+From 01fa65f65e250f46d388c65d1355c96a4d801ea7 Mon Sep 17 00:00:00 2001
+From: h0cheung <hcheunh@gmail.com>
+Date: Mon, 5 Oct 2026 00:23:59 +0800
+Subject: [PATCH 35/82] ASoC: qcom: q6apm: guard ack/pointer against a NULL
+ graph
+
+SYNC_PTR (ack) can arrive before prepare() has allocated the fragments, and pointer() may be polled while the graph is not set up. Both paths dereference prtd->graph unconditionally; return early when the graph is NULL or the stream has not been prepared.
+---
+ sound/soc/qcom/qdsp6/q6apm-dai.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/sound/soc/qcom/qdsp6/q6apm-dai.c b/sound/soc/qcom/qdsp6/q6apm-dai.c
+index 96705e1e33f7123ff5a5ab1910cc7ff95aa5e113..2f92cb1d86a5d86c4a8ee2cafd0eee659060ecdf 100644
+--- a/sound/soc/qcom/qdsp6/q6apm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6apm-dai.c
+@@ -316,6 +316,10 @@ static int q6apm_dai_ack(struct snd_soc_component *component, struct snd_pcm_sub
+ 	struct q6apm_dai_rtd *prtd = runtime->private_data;
+ 	int i, ret = 0, avail_periods;
+ 
++	/* SYNC_PTR can get here before prepare has allocated fragments */
++	if (!prtd->graph || prtd->state == Q6APM_STREAM_IDLE)
++		return 0;
++
+ 	if (q6apm_is_graph_in_push_pull_mode(prtd->graph))
+ 		return 0;
+ 
+@@ -478,6 +482,9 @@ static snd_pcm_uframes_t q6apm_dai_pointer(struct snd_soc_component *component,
+ 	struct q6apm_dai_rtd *prtd = runtime->private_data;
+ 	snd_pcm_uframes_t ptr;
+ 
++	if (!prtd->graph)
++		return 0;
++
+ 	if (q6apm_is_graph_in_push_pull_mode(prtd->graph)) {
+ 		int retries = 10;
+ 		uint32_t index, fc1, fc2;
+-- 
+2.56.0
+

@@ -1,0 +1,33 @@
+From 89256fe47ada4f05c5b9260b57557a63559e9b8b Mon Sep 17 00:00:00 2001
+From: builder <builder@y700>
+Date: Wed, 30 Sep 2026 23:48:32 +0800
+Subject: [PATCH 26/82] arm64: dts: qcom: sm8750-lenovo-elden: enable PMIC
+ watchdog
+
+Add the pmk8550 PON watchdog child so Linux owns/pets the PMIC watchdog
+and can report the PMIC power-off reason via the watchdog bootstatus.
+---
+ arch/arm64/boot/dts/qcom/sm8750-lenovo-elden.dts | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8750-lenovo-elden.dts b/arch/arm64/boot/dts/qcom/sm8750-lenovo-elden.dts
+index 2bb559cdeadf0585384b139d3dbbd16734001e63..deabcb6506ae0718fb6c4853cae11bce6eb7e5bb 100644
+--- a/arch/arm64/boot/dts/qcom/sm8750-lenovo-elden.dts
++++ b/arch/arm64/boot/dts/qcom/sm8750-lenovo-elden.dts
+@@ -1916,6 +1916,13 @@ &pon_resin {
+ 	status = "okay";
+ };
+ 
++&pmk8550_pon {
++	pmk8550_watchdog: watchdog {
++		compatible = "qcom,pm8916-wdt";
++		timeout-sec = <60>;
++	};
++};
++
+ &qupv3_1 {
+ 	status = "okay";
+ };
+-- 
+2.56.0
+
