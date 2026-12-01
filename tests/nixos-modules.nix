@@ -74,11 +74,21 @@ let
       }
     ];
   };
+  managedKernel = headless.extendModules {
+    modules = [
+      self.nixosModules.managed-kernel
+    ];
+  };
   h = headless.config;
   c = custom.config;
   d = debug.config;
   g = gnomeOnly.config;
   e = generations.config;
+  mk = managedKernel.config;
+  expectedKernelVersion = (import ../nix/lib/kernel-version.nix {
+    inherit lib;
+    src = inputs.kernel-src;
+  }).version;
   base = self.nixosConfigurations.elden.config;
   desktop = self.nixosConfigurations.elden-desktop.config;
   persistent = self.nixosConfigurations.elden-persistent.config;
@@ -152,6 +162,9 @@ assert persistent.users.users.y700.initialHashedPassword == "!";
 assert persistent.services.displayManager.autoLogin.enable;
 assert persistent.fileSystems."/".fsType == "btrfs";
 assert desktop.fileSystems."/".fsType == "ext4";
+assert mk.boot.kernelPackages.kernel.version == expectedKernelVersion;
+assert mk.boot.kernelPackages.kernel.modDirVersion == "${expectedKernelVersion}-y700-nixos";
+assert lib.hasPrefix "${expectedKernelVersion}-" self.packages.${pkgs.stdenv.hostPlatform.system}.kernel-efi.version;
 pkgs.runCommand "y700-nixos-module-contracts"
   {
     nativeBuildInputs = [ pkgs.openssh.out ];

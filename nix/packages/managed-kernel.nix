@@ -3,6 +3,8 @@ let
   inherit (pkgs) lib;
   vendor = ../../vendor/tb322fc-linux;
   manifest = (builtins.fromJSON (builtins.readFile (vendor + "/sources.json"))).kernel;
+  kernelVersion = (import ../lib/kernel-version.nix { inherit lib src; }).version;
+  localVersion = "-y700-nixos";
   matches = builtins.split "CONFIG_([A-Z0-9_]+)=y" (builtins.readFile (vendor + "/configs/kernel-networking.config"));
   networking = lib.listToAttrs (map (match: lib.nameValuePair (builtins.head match) lib.kernel.yes) (lib.filter builtins.isList matches));
   boardConfig = pkgs.buildPackages.runCommand "y700-defconfig.patch" {} ''
@@ -16,15 +18,15 @@ let
   '';
 in pkgs.buildLinux {
   inherit src;
-  version = "7.2.15";
-  modDirVersion = "7.2.15-y700-nixos";
+  version = kernelVersion;
+  modDirVersion = "${kernelVersion}${localVersion}";
   defconfig = "y700_defconfig";
   enableCommonConfig = true;
   autoModules = true;
   kernelPatches = map (name: { inherit name; patch = vendor + "/${name}"; }) manifest.patches
     ++ [{ name = "y700-defconfig"; patch = boardConfig; }];
   structuredExtraConfig = lib.mapAttrs (_: value: lib.mkForce value) (networking // (with lib.kernel; {
-    LOCALVERSION = freeform "-y700-nixos";
+    LOCALVERSION = freeform localVersion;
     BTRFS_FS = yes;
     EXT4_FS = yes;
     SCSI = yes;

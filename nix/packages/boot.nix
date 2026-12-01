@@ -9,6 +9,10 @@ let
   vendor = "${project}/vendor/tb322fc-linux";
   kernelManifest = (builtins.fromJSON (builtins.readFile "${vendor}/sources.json")).kernel;
   kernelPatches = map (patch: "${vendor}/${patch}") kernelManifest.patches;
+  kernelVersion = (import ../lib/kernel-version.nix {
+    inherit lib;
+    src = inputs.kernel-src;
+  }).version;
   cross = pkgs.pkgsCross.aarch64-multiplatform;
   # binutils-2.46 on aarch64 fails to link dynamic glibc via its ld script when
   # compiling host tools. Force static host linking there. x86_64 dynamic linking
@@ -85,7 +89,7 @@ let
     in
     pkgs.stdenv.mkDerivation {
       pname = "y700-kernel-${mode}";
-      version = "7.2-${builtins.substring 0 12 inputs.kernel-src.rev}";
+      version = "${kernelVersion}-${builtins.substring 0 12 inputs.kernel-src.rev}";
       src = inputs.kernel-src;
       patches = kernelPatches;
       nativeBuildInputs = with pkgs; [
