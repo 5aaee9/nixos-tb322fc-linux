@@ -302,6 +302,7 @@ in
 
         programs.dconf.enable = lib.mkDefault true;
         programs.xwayland.enable = lib.mkDefault true;
+        hardware.bluetooth.enable = lib.mkDefault true;
         security.polkit.enable = lib.mkDefault true;
         security.rtkit.enable = lib.mkDefault true;
         services.upower.enable = lib.mkDefault true;
@@ -444,7 +445,11 @@ in
       })
 
       (lib.mkIf cfg.sensors.enable {
-        systemd.services.steinerd.wantedBy = [ "multi-user.target" ];
+        systemd.services.steinerd = {
+          wantedBy = [ "multi-user.target" ];
+          after = [ "hexagonrpcd-sensors.service" ];
+          wants = [ "hexagonrpcd-sensors.service" ];
+        };
       })
 
       (lib.mkIf cfg.aleph2.enable {

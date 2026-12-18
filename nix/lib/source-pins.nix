@@ -21,6 +21,7 @@ let
     kernel-src = kernel.kernel.commit;
     audioreach-src = kernel.audioreach-topology.commit;
     wireless-regdb-src = kernel.wireless-regdb.commit;
+    hexagonrpc-src = kernel.hexagonrpc.commit;
     kshim-src = shim.runtime.revision;
     crdk-src = shim.dependencies.crdk.revision;
     picolibc-src = shim.dependencies.picolibc.revision;

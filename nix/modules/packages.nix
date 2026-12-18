@@ -250,6 +250,7 @@
             builtins.readFile ../builders/build-aarch64.sh
           );
         };
+        hexagonrpc = import ../packages/hexagonrpc.nix { inherit pkgs inputs; };
       }
       // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
         openabl = openabl.normal;

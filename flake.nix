@@ -59,6 +59,10 @@
       url = "github:denialwm/phonewave/3567e4bcae33fe2800d54d5134149ae4e415e43b";
       flake = false;
     };
+    hexagonrpc-src = {
+      url = "github:linux-msm/hexagonrpc/598b591ae9da6a6cfe2ca5ea78998019ca6395ea";
+      flake = false;
+    };
   };
 
   outputs =

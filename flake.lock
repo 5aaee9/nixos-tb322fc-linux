@@ -85,6 +85,23 @@
         "type": "github"
       }
     },
+    "hexagonrpc-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1787607617,
+        "narHash": "sha256-wr5x5NR/QVY/dMqpykNAc+iXYjUePmUEI+kMhqllzIU=",
+        "owner": "linux-msm",
+        "repo": "hexagonrpc",
+        "rev": "598b591ae9da6a6cfe2ca5ea78998019ca6395ea",
+        "type": "github"
+      },
+      "original": {
+        "owner": "linux-msm",
+        "repo": "hexagonrpc",
+        "rev": "598b591ae9da6a6cfe2ca5ea78998019ca6395ea",
+        "type": "github"
+      }
+    },
     "kernel-src": {
       "flake": false,
       "locked": {
@@ -244,6 +261,7 @@
         "device-config": "device-config",
         "edk2-src": "edk2-src",
         "flake-parts": "flake-parts",
+        "hexagonrpc-src": "hexagonrpc-src",
         "kernel-src": "kernel-src",
         "kshim-src": "kshim-src",
         "lvgl-src": "lvgl-src",

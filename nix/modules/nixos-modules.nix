@@ -13,10 +13,12 @@
     default = { lib, pkgs, ... }: {
       imports = [ ../../nixos/y700.nix ];
       y700.audioTopology = lib.mkDefault self.packages.${pkgs.stdenv.buildPlatform.system}.audio-topology;
+      y700.hexagonrpc.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.hexagonrpc;
     };
     y700 = { lib, pkgs, ... }: {
       imports = [ ../../nixos/y700.nix ];
       y700.audioTopology = lib.mkDefault self.packages.${pkgs.stdenv.buildPlatform.system}.audio-topology;
+      y700.hexagonrpc.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.hexagonrpc;
     };
     gnome = ../../nixos/gnome.nix;
     denial-mobile =
@@ -49,6 +51,7 @@
     device = { lib, pkgs, ... }: {
       imports = [ ../../nixos/device.nix ];
       y700.audioTopology = lib.mkDefault self.packages.${pkgs.stdenv.buildPlatform.system}.audio-topology;
+      y700.hexagonrpc.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.hexagonrpc;
     };
     development = ../../nixos/development.nix;
     power-key = ../../nixos/power-key.nix;
