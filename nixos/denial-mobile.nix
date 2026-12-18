@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  options,
   pkgs,
   ...
 }:
@@ -40,6 +41,33 @@ let
   );
 
   droidloomPkg = if cfg.droidloom.gapps then cfg.droidloom.gappsPackage else cfg.droidloom.package;
+
+  patchedMesa =
+    (pkgs.mesa.override {
+      galliumDrivers = [
+        "freedreno"
+        "llvmpipe"
+        "softpipe"
+        "virgl"
+        "zink"
+      ];
+      vulkanDrivers = [
+        "freedreno"
+        "swrast"
+        "virtio"
+      ];
+    }).overrideAttrs
+      (old: {
+        patches = (old.patches or [ ]) ++ [
+          ./patches/mesa-turnip-lazy-memory-report.patch
+        ];
+        mesonFlags =
+          (builtins.filter (f: !(lib.hasPrefix "-Dtools=" f)) (old.mesonFlags or [ ]))
+          ++ [ "-Dtools=" ];
+        postInstall = (old.postInstall or "") + ''
+          mkdir -p "$spirv2dxil" "$cross_tools"
+        '';
+      });
 in
 {
   options.y700.denialMobile = {
@@ -86,6 +114,17 @@ in
       type = lib.types.bool;
       default = false;
       description = "Set DENIAL_NO_VULKAN=1 to render Denial with GLES instead of Vulkan/Turnip.";
+    };
+
+    patchTurnipLazyMemory = lib.mkOption {
+      type = lib.types.bool;
+      default = lib.versionOlder pkgs.mesa.version "26.3";
+      defaultText = lib.literalExpression ''lib.versionOlder pkgs.mesa.version "26.3"'';
+      description = ''
+        Patch hardware.graphics.package (Mesa < 26.3) so Turnip handles lazily
+        allocated VkDeviceMemory without a BO in VK_EXT_device_memory_report,
+        preventing a SIGSEGV in tu_AllocateMemory under Stagecraft + Impeller Vulkan.
+      '';
     };
 
     extraSessionConfig = lib.mkOption {
@@ -247,6 +286,13 @@ in
         services.displayManager.sessionPackages = [ cfg.package ];
         services.graphical-desktop.enable = lib.mkDefault true;
 
+        # Prevent logind from powering off the tablet on short-press before Denial
+        # acquires its handle-power-key inhibitor (e.g. at the GDM login screen).
+        services.logind.settings.Login = {
+          HandlePowerKey = lib.mkDefault "ignore";
+          HandlePowerKeyLongPress = lib.mkDefault "ignore";
+        };
+
         services.pipewire = {
           enable = lib.mkDefault true;
           alsa.enable = lib.mkDefault true;
@@ -376,6 +422,17 @@ in
           };
         };
       }
+
+      (lib.optionalAttrs (options.services ? y700-power-key) {
+        # Denial handles pmic_pwrkey natively (DPMS toggle + power menu) and holds a
+        # logind handle-power-key inhibitor; y700-power-key's EVIOCGRAB is GNOME-only
+        # and otherwise blocks Denial from receiving KEY_POWER events.
+        services.y700-power-key.enable = lib.mkDefault false;
+      })
+
+      (lib.mkIf cfg.patchTurnipLazyMemory {
+        hardware.graphics.package = lib.mkOverride 900 patchedMesa;
+      })
 
       (lib.mkIf cfg.gatekeeper.enable {
         users.groups.gatekeeper = { };

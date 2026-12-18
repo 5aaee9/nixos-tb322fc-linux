@@ -1,0 +1,45 @@
+From: Mesa upstream backport (78f9b71d + 77f2166d)
+Subject: [PATCH] tu: handle lazy memory without BO in device memory report and opaque address
+
+Lazily allocated VkDeviceMemory (VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT,
+used by Flutter Impeller for transient tile attachments on Adreno) does not
+allocate a tu_bo immediately, leaving mem->bo == NULL.
+
+tu_memory_emit_report() dereferenced mem->bo->unique_id and mem->bo->size
+unconditionally, causing SIGSEGV in tu_AllocateMemory() whenever
+VK_EXT_device_memory_report is active (as in Denial Stagecraft + Impeller).
+tu_GetDeviceMemoryOpaqueCaptureAddress() similarly dereferenced mem->bo->iova
+instead of mem->iova.
+
+Backported from Mesa 26.3 (commits 78f9b71d and 77f2166d).
+---
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -3567,8 +3567,16 @@
+                 : VK_DEVICE_MEMORY_REPORT_EVENT_TYPE_FREE_EXT;
+    }
+ 
+-   vk_emit_device_memory_report(&device->vk, type, mem->bo->unique_id,
+-                                mem->bo->size, VK_OBJECT_TYPE_DEVICE_MEMORY,
++   /* Lazy memory may or may not have a BO at any given time, so it must
++    * not depend on mem->bo. Use the memory object itself for the id and
++    * the requested size, so the alloc and free reports always match.
++    */
++   const uint64_t mem_obj_id =
++      mem->lazy ? reinterpret_cast<uintptr_t>(mem) : mem->bo->unique_id;
++   const VkDeviceSize size = mem->lazy ? mem->size : mem->bo->size;
++
++   vk_emit_device_memory_report(&device->vk, type, mem_obj_id,
++                                size, VK_OBJECT_TYPE_DEVICE_MEMORY,
+                                 (uintptr_t)(mem), /* heap_index */ 0);
+ }
+ 
+@@ -4350,7 +4358,7 @@
+     const VkDeviceMemoryOpaqueCaptureAddressInfo* pInfo)
+ {
+    VK_FROM_HANDLE(tu_device_memory, mem, pInfo->memory);
+-   return mem->bo->iova;
++   return mem->iova;
+ }
+ 
+ struct tu_debug_bos_entry {

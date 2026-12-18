@@ -58,6 +58,14 @@ assert lib.elem "multi-user.target" d.systemd.services.battery-statsd.wantedBy;
 assert lib.any (m: m.where == "/usr/lib/droidloom") d.systemd.mounts;
 assert d.boot.kernel.sysctl."kernel.sched_util_clamp_min_rt_default" == 0;
 assert c.services.displayManager.gdm.enable && c.services.desktopManager.gnome.enable;
+assert !c.services.y700-power-key.enable;
+assert d.services.logind.settings.Login.HandlePowerKey == "ignore";
+assert c.services.logind.settings.Login.HandlePowerKey == "ignore";
+assert
+  !(lib.versionOlder pkgs.mesa.version "26.3")
+  || lib.any (p: lib.hasInfix "mesa-turnip-lazy-memory-report" (toString p)) (
+    d.hardware.graphics.package.patches or [ ]
+  );
 assert lib.any (p: (p.pname or "") == "denial") c.services.displayManager.sessionPackages;
 assert lib.any (p: (p.pname or "") == "gnome-session") c.services.displayManager.sessionPackages;
 assert !s.services.displayManager.gdm.enable;
