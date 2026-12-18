@@ -267,7 +267,7 @@ let
         done
         rm -rf "$out/share/libalpm"
         ln -s ${droidloomBase}/lib/droidloom/images/images/*.img "$out/lib/droidloom/images/images/"
-        sed -i "s|/usr/bin/systemctl|${pkgs.systemd}/bin/systemctl|g; s|/usr/bin/|$out/bin/|g" \
+        sed -i "s|/usr/bin/systemctl|${pkgs.systemd}/bin/systemctl|g; s|/usr/bin/env|${pkgs.coreutils}/bin/env|g; s|/usr/bin/|$out/bin/|g" \
           "$out"/lib/systemd/*/*.service
         runHook postInstall
       '';
