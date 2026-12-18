@@ -69,5 +69,34 @@ in pkgs.buildLinux {
     USB_CONFIGFS_RNDIS = yes;
     BLK_DEV_NBD = no;
     SCSI_VIRTIO = yes;
+
+    # Denial Mobile, Phonewave (aleph2) and Droidloom kernel support.
+    ANDROID_BINDER_IPC = yes;
+    ANDROID_BINDERFS = yes;
+    ANDROID_BINDER_DEVICES = freeform "binder,hwbinder,vndbinder";
+    PSI = yes;
+    PSI_DEFAULT_DISABLED = no;
+    USERFAULTFD = yes;
+    EROFS_FS = yes;
+    CFS_BANDWIDTH = yes;
+    CHECKPOINT_RESTORE = yes;
+    INPUT_UINPUT = module;
+    UHID = module;
+    UCLAMP_TASK = yes;
+    UCLAMP_TASK_GROUP = yes;
+    DEBUG_INFO_REDUCED = no;
+    DEBUG_INFO_BTF = yes;
+    DEBUG_INFO_BTF_MODULES = no;
+    BPF_JIT_ALWAYS_ON = yes;
+    BPF_JIT_DEFAULT_ON = yes;
+    SCHED_CLASS_EXT = yes;
+    PM_AUTOSLEEP = yes;
+    PM_WAKELOCKS = yes;
+    EXPERT = yes;
+    CFG80211_CERTIFICATION_ONUS = yes;
+    ATH_REG_DYNAMIC_USER_REG_HINTS = yes;
+    NTSYNC = module;
+    PROC_MEM_FORCE_PTRACE = no;
+    PROC_MEM_ALWAYS_FORCE = yes;
   }));
 }

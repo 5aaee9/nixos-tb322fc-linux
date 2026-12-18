@@ -1,0 +1,50 @@
+From 4e6113300eebe63136e3e8d407271fe7feaad8b1 Mon Sep 17 00:00:00 2001
+From: Doctor Logix <doctor.logix@gmail.com>
+Date: Thu, 10 Dec 2026 19:43:11 +0100
+Subject: [PATCH 87/90] drm/msm/dpu: fill the PCC from the CTM row by row
+
+Each PCC plane (r, g, b) makes one output channel from the three
+inputs: the downstream driver's second-order terms (rg, rgb) multiply
+inputs. The DRM CTM is row-major, row i making output i, so plane r
+takes matrix[0..2]. The driver took the columns, which a diagonal
+matrix hides: a saturation matrix turned the screen green below
+neutral and magenta above.
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c | 17 +++++++++++------
+ 1 file changed, 11 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+index ff050497cc7f507a036b21ba6c38d35625ddb9c6..2ee89261d7ef264fc2177a9fede19fd0b8deea9c 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+@@ -808,16 +808,21 @@ static void _dpu_crtc_get_pcc_coeff(struct drm_crtc_state *state,
+ 	if (!ctm)
+ 		return;
+ 
++	/*
++	 * Each PCC plane makes one output channel from the inputs (its
++	 * second-order terms multiply inputs), and the CTM is row-major:
++	 * row i makes output i.
++	 */
+ 	cfg->r.r = CONVERT_S3_15(ctm->matrix[0]);
+-	cfg->g.r = CONVERT_S3_15(ctm->matrix[1]);
+-	cfg->b.r = CONVERT_S3_15(ctm->matrix[2]);
++	cfg->r.g = CONVERT_S3_15(ctm->matrix[1]);
++	cfg->r.b = CONVERT_S3_15(ctm->matrix[2]);
+ 
+-	cfg->r.g = CONVERT_S3_15(ctm->matrix[3]);
++	cfg->g.r = CONVERT_S3_15(ctm->matrix[3]);
+ 	cfg->g.g = CONVERT_S3_15(ctm->matrix[4]);
+-	cfg->b.g = CONVERT_S3_15(ctm->matrix[5]);
++	cfg->g.b = CONVERT_S3_15(ctm->matrix[5]);
+ 
+-	cfg->r.b = CONVERT_S3_15(ctm->matrix[6]);
+-	cfg->g.b = CONVERT_S3_15(ctm->matrix[7]);
++	cfg->b.r = CONVERT_S3_15(ctm->matrix[6]);
++	cfg->b.g = CONVERT_S3_15(ctm->matrix[7]);
+ 	cfg->b.b = CONVERT_S3_15(ctm->matrix[8]);
+ }
+ 
+-- 
+2.56.1
+

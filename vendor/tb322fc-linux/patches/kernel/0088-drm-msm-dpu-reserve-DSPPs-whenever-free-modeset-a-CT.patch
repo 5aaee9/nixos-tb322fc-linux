@@ -1,0 +1,148 @@
+From 2756295e33a4f8e48f9d83b45daa8553b95db4b1 Mon Sep 17 00:00:00 2001
+From: Doctor Logix <doctor.logix@gmail.com>
+Date: Thu, 10 Dec 2026 21:23:26 +0100
+Subject: [PATCH 88/90] drm/msm/dpu: reserve DSPPs whenever free, modeset a CTM
+ only without them
+
+The mixers took their DSPPs only while a CTM or gamma LUT was set, so msm_atomic_check() made every CTM put on or taken off a full modeset. On a lit command-mode panel that blanks it, and on the RedMagic 11 Pro's rm692h5 it can leave it black (DSI timeouts, frame done timeouts).
+
+Reserve the DSPPs with the mixers whenever some are free, falling back to none when color is not wanted now. A CTM change then needs new resources only for mixers reserved without DSPPs, which the DPU decides in dpu_crtc_check_mode_changed(), and a color change on mixers that have them keeps their resources.
+
+Backported from denialwm/linux-perpetua commit 65f10c58d158d605d77e80c687b2e1996f6e6f28 onto Linux 7.2.15.
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c | 41 +++++++++++++++++++++---
+ drivers/gpu/drm/msm/msm_atomic.c         | 18 ++---------
+ 2 files changed, 38 insertions(+), 21 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+index 2ee89261d7ef264fc2177a9fede19fd0b8deea9c..3fb33d8b59e533661188bae763f6f82036e2a8a5 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+@@ -1387,10 +1387,20 @@ static int dpu_crtc_reassign_planes(struct drm_crtc *crtc, struct drm_crtc_state
+ #define MAX_CHANNELS_PER_CRTC PIPES_PER_PLANE
+ #define MAX_HDISPLAY_SPLIT 1080
+ 
++/*
++ * Whether the CRTC's mixers have their DSPPs, so a CTM or gamma LUT can go on
++ * and off without new resources.
++ */
++static bool dpu_crtc_has_dspps(const struct dpu_crtc_state *cstate)
++{
++	return cstate->num_mixers && cstate->mixers[0].hw_dspp;
++}
++
+ static struct msm_display_topology dpu_crtc_get_topology(
+ 		struct drm_crtc *crtc,
+ 		struct dpu_kms *dpu_kms,
+-		struct drm_crtc_state *crtc_state)
++		struct drm_crtc_state *crtc_state,
++		bool dspps)
+ {
+ 	struct drm_display_mode *mode = &crtc_state->adjusted_mode;
+ 	struct msm_display_topology topology = {0};
+@@ -1414,7 +1424,7 @@ static struct msm_display_topology dpu_crtc_get_topology(
+ 	 *
+ 	 * If DSC is enabled, use 2 LMs for 2:2:1 topology
+ 	 *
+-	 * Add dspps to the reservation requirements if ctm or gamma_lut are requested
++	 * Add dspps to the reservation requirements if @dspps
+ 	 *
+ 	 * Only hardcode num_lm to 2 for cases where num_intf == 2 and CWB is not
+ 	 * enabled. This is because in cases where CWB is enabled, num_intf will
+@@ -1434,7 +1444,7 @@ static struct msm_display_topology dpu_crtc_get_topology(
+ 	else
+ 		topology.num_lm = 1;
+ 
+-	if (crtc_state->ctm || crtc_state->gamma_lut)
++	if (dspps)
+ 		topology.num_dspp = topology.num_lm;
+ 
+ 	return topology;
+@@ -1451,6 +1461,7 @@ static int dpu_crtc_assign_resources(struct drm_crtc *crtc,
+ 	struct dpu_global_state *global_state;
+ 	struct dpu_crtc_state *cstate;
+ 	struct msm_display_topology topology;
++	bool color;
+ 	int ret;
+ 
+ 	/*
+@@ -1467,9 +1478,22 @@ static int dpu_crtc_assign_resources(struct drm_crtc *crtc,
+ 	if (!crtc_state->enable)
+ 		return 0;
+ 
+-	topology = dpu_crtc_get_topology(crtc, dpu_kms, crtc_state);
++	/*
++	 * The mixers take their DSPPs whenever some are free, so a CTM or gamma
++	 * LUT put on or taken off later needs no modeset (which blanks the
++	 * panel). Without free ones they go without, unless color is wanted now.
++	 */
++	color = crtc_state->ctm || crtc_state->gamma_lut;
++	topology = dpu_crtc_get_topology(crtc, dpu_kms, crtc_state,
++					 dpu_kms->catalog->dspp_count > 0);
+ 	ret = dpu_rm_reserve(&dpu_kms->rm, global_state,
+ 			     crtc_state->crtc, &topology);
++	if (ret && !color && topology.num_dspp) {
++		dpu_rm_release(global_state, crtc);
++		topology.num_dspp = 0;
++		ret = dpu_rm_reserve(&dpu_kms->rm, global_state,
++				     crtc_state->crtc, &topology);
++	}
+ 	if (ret) {
+ 		/*
+ 		 * Release on reserve failure to since partial reservation will prevent
+@@ -1535,6 +1559,13 @@ int dpu_crtc_check_mode_changed(struct drm_crtc_state *old_crtc_state,
+ 	    (!clone_mode_requested && clone_mode_enabled))
+ 		new_crtc_state->mode_changed = true;
+ 
++	/* A CTM needs the DSPPs: new resources for mixers reserved without. */
++	if (!old_crtc_state->ctm != !new_crtc_state->ctm &&
++	    !dpu_crtc_has_dspps(to_dpu_crtc_state(old_crtc_state))) {
++		new_crtc_state->mode_changed = true;
++		new_crtc_state->state->allow_modeset = true;
++	}
++
+ 	return 0;
+ }
+ 
+@@ -1570,7 +1601,7 @@ static int dpu_crtc_atomic_check(struct drm_crtc *crtc,
+ 
+ 	/* don't reallocate resources if only ACTIVE has beeen changed */
+ 	if (crtc_state->mode_changed || crtc_state->connectors_changed ||
+-	    crtc_state->color_mgmt_changed) {
++	    (crtc_state->color_mgmt_changed && !dpu_crtc_has_dspps(cstate))) {
+ 		rc = dpu_crtc_assign_resources(crtc, crtc_state);
+ 		if (rc < 0)
+ 			return rc;
+diff --git a/drivers/gpu/drm/msm/msm_atomic.c b/drivers/gpu/drm/msm/msm_atomic.c
+index a8babf1dbe0d33f8a0ecdbdc864a07747520df75..e52cec1e46a43f2964227af640e4806fbac71f37 100644
+--- a/drivers/gpu/drm/msm/msm_atomic.c
++++ b/drivers/gpu/drm/msm/msm_atomic.c
+@@ -185,23 +185,9 @@ int msm_atomic_check(struct drm_device *dev, struct drm_atomic_commit *state)
+ {
+ 	struct msm_drm_private *priv = dev->dev_private;
+ 	struct msm_kms *kms = priv->kms;
+-	struct drm_crtc_state *old_crtc_state, *new_crtc_state;
+-	struct drm_crtc *crtc;
+-	int i, ret = 0;
+-
+-	/*
+-	 * FIXME: stop setting allow_modeset and move this check to the DPU
+-	 * driver.
+-	 */
+-	for_each_oldnew_crtc_in_state(state, crtc, old_crtc_state,
+-				      new_crtc_state, i) {
+-		if ((old_crtc_state->ctm && !new_crtc_state->ctm) ||
+-		    (!old_crtc_state->ctm && new_crtc_state->ctm)) {
+-			new_crtc_state->mode_changed = true;
+-			state->allow_modeset = true;
+-		}
+-	}
++	int ret = 0;
+ 
++	/* DPU decides when a CTM needs a modeset: dpu_crtc_check_mode_changed(). */
+ 	if (kms && kms->funcs && kms->funcs->check_mode_changed)
+ 		ret = kms->funcs->check_mode_changed(kms, state);
+ 	if (ret)
+-- 
+2.56.1
+

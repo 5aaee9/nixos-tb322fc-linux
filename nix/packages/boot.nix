@@ -103,6 +103,8 @@ let
         bc
         openssl
         pkg-config
+        elfutils
+        zlib
         pahole
         git
       ];
@@ -162,6 +164,22 @@ let
             --disable BACKLIGHT_AW99706 --disable SOUND --disable WLAN --disable BT \
             --disable MEDIA_SUPPORT --disable INPUT_TOUCHSCREEN \
             --set-str LOCALVERSION "-y700-bootstrap"
+        ''}
+        ${lib.optionalString (mode != "bootstrap") ''
+          # Denial Mobile, Phonewave (aleph2) and Droidloom kernel support.
+          scripts/config \
+            --enable ANDROID_BINDER_IPC --enable ANDROID_BINDERFS \
+            --set-str ANDROID_BINDER_DEVICES "binder,hwbinder,vndbinder" \
+            --enable PSI --disable PSI_DEFAULT_DISABLED \
+            --enable USERFAULTFD --enable EROFS_FS \
+            --enable CFS_BANDWIDTH --enable CHECKPOINT_RESTORE \
+            --module INPUT_UINPUT --module UHID \
+            --enable UCLAMP_TASK --enable UCLAMP_TASK_GROUP \
+            --disable DEBUG_INFO_REDUCED --enable DEBUG_INFO_BTF --disable DEBUG_INFO_BTF_MODULES \
+            --enable BPF_JIT_ALWAYS_ON --enable BPF_JIT_DEFAULT_ON \
+            --enable SCHED_CLASS_EXT \
+            --enable PM_AUTOSLEEP --enable PM_WAKELOCKS \
+            --module NTSYNC --disable PROC_MEM_FORCE_PTRACE --disable PROC_MEM_NO_FORCE --enable PROC_MEM_ALWAYS_FORCE
         ''}
         while IFS= read -r setting; do
           [[ -z "$setting" || "$setting" == \#* ]] && continue

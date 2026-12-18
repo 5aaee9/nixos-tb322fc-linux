@@ -85,9 +85,17 @@
       "patches/kernel/0079-scsi-ufs-ufs-qcom-Enable-only-lane-clocks-in-lane-cl.patch",
       "patches/kernel/0080-arm64-signal-reapply-the-SSBS-policy-on-sigreturn.patch",
       "patches/kernel/0081-drm-msm-dpu-reject-undersized-gamma-LUT-blobs.patch",
-      "patches/kernel/0082-usb-dwc3-make-the-shared-data-port-handover-asynchro.patch"
+      "patches/kernel/0082-usb-dwc3-make-the-shared-data-port-handover-asynchro.patch",
+      "patches/kernel/0083-android-binder-resolve-freezer-ioctl-PIDs-in-caller-.patch",
+      "patches/kernel/0084-drm-msm-keep-fence-deadlines-working-after-the-seqno.patch",
+      "patches/kernel/0085-drm-msm-gpu-raise-a-late-fence-s-clock-one-OPP-not-t.patch",
+      "patches/kernel/0086-drm-msm-dpu-keep-the-sign-of-CTM-coefficients.patch",
+      "patches/kernel/0087-drm-msm-dpu-fill-the-PCC-from-the-CTM-row-by-row.patch",
+      "patches/kernel/0088-drm-msm-dpu-reserve-DSPPs-whenever-free-modeset-a-CT.patch",
+      "patches/kernel/0089-power-supply-qcom_battmgr-Fail-requests-once-the-GLI.patch",
+      "patches/kernel/0090-power-supply-qcom_battmgr-support-bypass-charging-vi.patch"
     ],
-    "tree": "d1675fcc10695ac0cfde1bcf0dc3e3da6d533f39"
+    "tree": "872fbb319fbc6884bda510ab5343b1556db8a05d"
   },
   "libcamera": {
     "url": "https://gitlab.freedesktop.org/camera/libcamera.git",

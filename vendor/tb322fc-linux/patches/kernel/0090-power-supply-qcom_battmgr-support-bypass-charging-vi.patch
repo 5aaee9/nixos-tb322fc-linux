@@ -1,0 +1,373 @@
+From 52d838ed17fc5200b653f648910c935afe20fa85 Mon Sep 17 00:00:00 2001
+From: Doctor Logix <doctor.logix@gmail.com>
+Date: Sun, 29 Nov 2026 21:06:26 +0100
+Subject: [PATCH 90/90] power: supply: qcom_battmgr: support bypass charging
+ via charge_behaviour
+
+Expose standard POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR (auto, inhibit-charge) on SM8550/SM8750 PMIC GLINK batteries backed by BATT_CHG_CTRL_LIM = 0, so Denial Mobile's bypass charging holds battery current at 0 while the charger carries the system.
+
+While held, report NOT_CHARGING when firmware still reports CHARGING, re-apply the hold across USB plug-in and PDR restarts, and release the hold below charge_hold_floor (15% default, 5% hysteresis) so a weak charger does not drain the battery.
+
+Backported from denialwm/linux-perpetua commits 5348bc3754d6 and b4a338e77324 onto Linux 7.2.15 + TB322FC SM8750 patch stack.
+---
+ drivers/power/supply/qcom_battmgr.c | 234 +++++++++++++++++++++++++++-
+ 1 file changed, 233 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/qcom_battmgr.c b/drivers/power/supply/qcom_battmgr.c
+index c44df9639f94d8a3fa07c7cc4c53a43ba2b33ae8..39091ed58bf37a96b96ef7ec0eddd5f1b3ab4a1c 100644
+--- a/drivers/power/supply/qcom_battmgr.c
++++ b/drivers/power/supply/qcom_battmgr.c
+@@ -107,6 +107,21 @@ enum qcom_battmgr_variant {
+ #define CHARGE_CTRL_END_THR_MAX		100
+ #define CHARGE_CTRL_DELTA_SOC		5
+ 
++/*
++ * A held charge carries the system only while the source covers the load:
++ * a game on a weak charger still drains the battery. Below the floor a hold
++ * charges again, and it holds again once the level is this far above it,
++ * so that a level moving around the floor does not make the charge flap.
++ */
++#define CHARGE_HOLD_FLOOR_MARGIN	5
++#define CHARGE_LIMIT_RESEND		(5 * HZ)
++#define CHARGE_LIMIT_OTHER_UA		100000
++
++static unsigned int charge_hold_floor = 15;
++module_param(charge_hold_floor, uint, 0444);
++MODULE_PARM_DESC(charge_hold_floor,
++		 "Charge level in percent below which a held charge charges again");
++
+ struct qcom_battmgr_enable_request {
+ 	struct pmic_glink_hdr hdr;
+ 	__le32 battery_id;
+@@ -339,6 +354,15 @@ struct qcom_battmgr {
+ 
+ 	bool service_up;
+ 	bool current_inverted;
++	/*
++	 * Charging held off while the charger stays connected: the system
++	 * runs from the charger and the battery neither charges nor drains.
++	 * Applied as a charge current limit of 0.
++	 */
++	bool charge_inhibited;
++	bool hold_floor_low;
++	bool charge_held_applied;
++	unsigned int saved_charge_current_limit;
+ 
+ 	struct qcom_battmgr_info info;
+ 	struct qcom_battmgr_status status;
+@@ -348,6 +372,7 @@ struct qcom_battmgr {
+ 
+ 	struct work_struct enable_work;
+ 	struct delayed_work poll_work;
++	struct delayed_work hold_work;
+ 
+ 	/*
+ 	 * @lock is used to prevent concurrent power supply requests to the
+@@ -542,6 +567,14 @@ static int qcom_battmgr_bat_get_property(struct power_supply *psy,
+ 	if (!battmgr->service_up)
+ 		return -EAGAIN;
+ 
++	/* The host's charge hold, which the firmware does not report back. */
++	if (psp == POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR) {
++		val->intval = READ_ONCE(battmgr->charge_inhibited) ?
++			      POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE :
++			      POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO;
++		return 0;
++	}
++
+ 	if (battmgr->variant == QCOM_BATTMGR_SC8280XP ||
+ 	    battmgr->variant == QCOM_BATTMGR_X1E80100)
+ 		ret = qcom_battmgr_bat_sc8280xp_update(battmgr, psp);
+@@ -553,6 +586,11 @@ static int qcom_battmgr_bat_get_property(struct power_supply *psy,
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_STATUS:
+ 		val->intval = battmgr->status.status;
++		/* The firmware still counts a held charge as charging. */
++		if (READ_ONCE(battmgr->charge_inhibited) &&
++		    !READ_ONCE(battmgr->hold_floor_low) &&
++		    val->intval == POWER_SUPPLY_STATUS_CHARGING)
++			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
+ 		break;
+ 	case POWER_SUPPLY_PROP_CHARGE_TYPE:
+ 		val->intval = battmgr->info.charge_type;
+@@ -790,6 +828,124 @@ static int qcom_battmgr_charge_control_thresholds_init(struct qcom_battmgr *batt
+ 	return 0;
+ }
+ 
++/*
++ * Called with @battmgr->lock held. Follows the battery level against
++ * charge_hold_floor; returns whether that changed what a hold does.
++ */
++static bool qcom_battmgr_hold_floor_follow(struct qcom_battmgr *battmgr,
++					   unsigned int percent)
++{
++	unsigned int floor = READ_ONCE(charge_hold_floor);
++	bool low = battmgr->hold_floor_low;
++
++	if (percent == (unsigned int)-1)
++		return false;
++	if (percent < floor)
++		low = true;
++	else if (percent >= floor + CHARGE_HOLD_FLOOR_MARGIN)
++		low = false;
++	if (low == battmgr->hold_floor_low)
++		return false;
++
++	WRITE_ONCE(battmgr->hold_floor_low, low);
++	if (low)
++		dev_warn(battmgr->dev, "battery at %u%%, below %u%%: a held charge charges\n",
++			 percent, floor);
++	else
++		dev_info(battmgr->dev, "battery at %u%%: a held charge holds again\n", percent);
++	return true;
++}
++
++static bool qcom_battmgr_charge_held(struct qcom_battmgr *battmgr)
++{
++	return battmgr->charge_inhibited && !battmgr->hold_floor_low;
++}
++
++static bool qcom_battmgr_supports_charge_behaviour(struct qcom_battmgr *battmgr)
++{
++	return battmgr->variant == QCOM_BATTMGR_SM8550 ||
++	       battmgr->variant == QCOM_BATTMGR_SM8750;
++}
++
++/* Called with @battmgr->lock held. */
++static int qcom_battmgr_apply_charge_hold(struct qcom_battmgr *battmgr)
++{
++	bool held = qcom_battmgr_charge_held(battmgr);
++	u32 limit_ua;
++	int ret;
++
++	if (!battmgr->service_up)
++		return 0;
++
++	if (held) {
++		if (battmgr->charge_held_applied)
++			return 0;
++		limit_ua = 0;
++	} else {
++		if (!battmgr->charge_held_applied)
++			return 0;
++		limit_ua = battmgr->saved_charge_current_limit;
++		if (!limit_ua) {
++			if (!battmgr->info.charge_current_limit_max) {
++				ret = qcom_battmgr_request_property(battmgr,
++								    BATTMGR_BAT_PROPERTY_GET,
++								    BATT_CHG_CTRL_LIM_MAX, 0);
++				if (ret)
++					return ret;
++			}
++			limit_ua = battmgr->info.charge_current_limit_max;
++		}
++	}
++
++	ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_SET,
++					    BATT_CHG_CTRL_LIM, limit_ua);
++	if (ret)
++		return ret;
++
++	battmgr->charge_held_applied = held;
++	battmgr->info.charge_current_limit = limit_ua;
++
++	return 0;
++}
++
++static int qcom_battmgr_set_charge_behaviour(struct qcom_battmgr *battmgr, int behaviour)
++{
++	bool inhibited, was;
++	int ret;
++
++	switch (behaviour) {
++	case POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO:
++		inhibited = false;
++		break;
++	case POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE:
++		inhibited = true;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	mutex_lock(&battmgr->lock);
++	if (inhibited && battmgr->service_up &&
++	    !qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_GET, BATT_CAPACITY, 0))
++		qcom_battmgr_hold_floor_follow(battmgr, battmgr->status.percent);
++	was = battmgr->charge_inhibited;
++	WRITE_ONCE(battmgr->charge_inhibited, inhibited);
++	ret = qcom_battmgr_apply_charge_hold(battmgr);
++	if (ret)
++		WRITE_ONCE(battmgr->charge_inhibited, was);
++	mutex_unlock(&battmgr->lock);
++
++	if (!ret) {
++		if (inhibited && qcom_battmgr_supports_charge_behaviour(battmgr))
++			mod_delayed_work(system_dfl_wq, &battmgr->hold_work, CHARGE_LIMIT_RESEND);
++		else
++			cancel_delayed_work(&battmgr->hold_work);
++		power_supply_changed(battmgr->bat_psy);
++	}
++
++	return ret;
++}
++
+ /* 0 stops battery charging but keeps powering the system from USB (bypass) */
+ static int qcom_battmgr_set_charge_current_limit(struct qcom_battmgr *battmgr, int ua)
+ {
+@@ -801,8 +957,10 @@ static int qcom_battmgr_set_charge_current_limit(struct qcom_battmgr *battmgr, i
+ 	mutex_lock(&battmgr->lock);
+ 	ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_SET,
+ 					    BATT_CHG_CTRL_LIM, ua);
+-	if (!ret)
++	if (!ret) {
+ 		battmgr->info.charge_current_limit = ua;
++		battmgr->saved_charge_current_limit = ua;
++	}
+ 	mutex_unlock(&battmgr->lock);
+ 
+ 	return ret;
+@@ -815,6 +973,7 @@ static int qcom_battmgr_bat_is_writeable(struct power_supply *psy,
+ 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
+ 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+ 		return 1;
+ 	default:
+ 		return 0;
+@@ -839,6 +998,8 @@ static int qcom_battmgr_bat_set_property(struct power_supply *psy,
+ 		return qcom_battmgr_set_charge_end_threshold(battmgr, pval->intval);
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
+ 		return qcom_battmgr_set_charge_current_limit(battmgr, pval->intval);
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		return qcom_battmgr_set_charge_behaviour(battmgr, pval->intval);
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -976,6 +1137,7 @@ static const enum power_supply_property sm8550_bat_props[] = {
+ 	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
++	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
+ 	/* Keep last: SM8750 reports maximum load instead of present power. */
+ 	POWER_SUPPLY_PROP_POWER_NOW,
+ };
+@@ -985,6 +1147,8 @@ static const struct power_supply_desc sm8550_bat_psy_desc = {
+ 	.type = POWER_SUPPLY_TYPE_BATTERY,
+ 	.properties = sm8550_bat_props,
+ 	.num_properties = ARRAY_SIZE(sm8550_bat_props),
++	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),
+ 	.get_property = qcom_battmgr_bat_get_property,
+ 	.set_property = qcom_battmgr_bat_set_property,
+ 	.property_is_writeable = qcom_battmgr_bat_is_writeable,
+@@ -995,6 +1159,8 @@ static const struct power_supply_desc sm8750_bat_psy_desc = {
+ 	.type = POWER_SUPPLY_TYPE_BATTERY,
+ 	.properties = sm8550_bat_props,
+ 	.num_properties = ARRAY_SIZE(sm8550_bat_props) - 1,
++	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),
+ 	.get_property = qcom_battmgr_bat_get_property,
+ 	.set_property = qcom_battmgr_bat_set_property,
+ 	.property_is_writeable = qcom_battmgr_bat_is_writeable,
+@@ -1329,6 +1495,18 @@ static void qcom_battmgr_notification(struct qcom_battmgr *battmgr,
+ 
+ 	notification = le32_to_cpu(msg->notification);
+ 	notification &= 0xff;
++	if (qcom_battmgr_supports_charge_behaviour(battmgr) && battmgr->bat_psy &&
++	    READ_ONCE(battmgr->charge_inhibited)) {
++		switch (notification) {
++		case NOTIF_BAT_STATUS:
++		case NOTIF_BAT_PROPERTY:
++		case NOTIF_BAT_CHARGING_STATE:
++		case NOTIF_USB_PROPERTY:
++		case NOTIF_WLS_PROPERTY:
++			mod_delayed_work(system_dfl_wq, &battmgr->hold_work, 0);
++			break;
++		}
++	}
+ 	switch (notification) {
+ 	case NOTIF_BAT_INFO:
+ 		battmgr->info.valid = false;
+@@ -1766,10 +1944,59 @@ static void qcom_battmgr_enable_worker(struct work_struct *work)
+ 		if (ret)
+ 			dev_warn(battmgr->dev, "failed to restore USB current limit: %d\n", ret);
+ 	}
++
++	if (battmgr->charge_inhibited) {
++		battmgr->charge_held_applied = false;
++		ret = qcom_battmgr_apply_charge_hold(battmgr);
++		if (ret)
++			dev_warn(battmgr->dev, "failed to restore charge hold: %d\n", ret);
++	}
+ out:
+ 	mutex_unlock(&battmgr->lock);
+ }
+ 
++/*
++ * Qualcomm's firmware drops the charge current limit when a source is plugged
++ * in and ignores the same limit resent unchanged. Re-apply via an intermediate
++ * value while a source is attached and a hold is requested, and enforce the
++ * minimum battery safety floor.
++ */
++static void qcom_battmgr_hold_worker(struct work_struct *work)
++{
++	struct qcom_battmgr *battmgr = container_of(to_delayed_work(work),
++						    struct qcom_battmgr, hold_work);
++	bool online, keep = false, changed = false;
++
++	mutex_lock(&battmgr->lock);
++	if (!battmgr->service_up || !battmgr->charge_inhibited)
++		goto out_unlock;
++
++	qcom_battmgr_request_property(battmgr, BATTMGR_USB_PROPERTY_GET, USB_ONLINE, 0);
++	if (battmgr->wls_psy)
++		qcom_battmgr_request_property(battmgr, BATTMGR_WLS_PROPERTY_GET, WLS_ONLINE, 0);
++	online = battmgr->usb.online || (battmgr->wls_psy && battmgr->wireless.online);
++
++	if (!qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_GET, BATT_CAPACITY, 0))
++		changed = qcom_battmgr_hold_floor_follow(battmgr, battmgr->status.percent);
++
++	keep = online && battmgr->charge_inhibited;
++	if (keep && qcom_battmgr_charge_held(battmgr)) {
++		qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_SET,
++					      BATT_CHG_CTRL_LIM, CHARGE_LIMIT_OTHER_UA);
++		battmgr->charge_held_applied = false;
++	}
++	if ((keep || changed) && qcom_battmgr_apply_charge_hold(battmgr))
++		dev_err(battmgr->dev, "failed to re-apply charge hold\n");
++
++out_unlock:
++	mutex_unlock(&battmgr->lock);
++
++	if (keep)
++		mod_delayed_work(system_dfl_wq, &battmgr->hold_work, CHARGE_LIMIT_RESEND);
++	if (changed)
++		power_supply_changed(battmgr->bat_psy);
++}
++
+ /*
+  * The ADSP firmware does not push periodic battery updates; the percentage
+  * only moves when something reads sysfs (which triggers a property GET to
+@@ -1798,6 +2025,7 @@ static void qcom_battmgr_pdr_notify(void *priv, int state)
+ 	} else {
+ 		battmgr->service_up = false;
+ 		cancel_delayed_work_sync(&battmgr->poll_work);
++		cancel_delayed_work_sync(&battmgr->hold_work);
+ 	}
+ }
+ 
+@@ -1928,6 +2156,10 @@ static int qcom_battmgr_probe(struct auxiliary_device *adev,
+ 					   qcom_battmgr_poll_work);
+ 	if (ret)
+ 		return ret;
++	ret = devm_delayed_work_autocancel(dev, &battmgr->hold_work,
++					   qcom_battmgr_hold_worker);
++	if (ret)
++		return ret;
+ 
+ 	battmgr->client = devm_pmic_glink_client_alloc(dev, PMIC_GLINK_OWNER_BATTMGR,
+ 						       qcom_battmgr_callback,
+-- 
+2.56.1
+
