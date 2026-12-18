@@ -10,8 +10,8 @@ downloaded checkouts are not committed to this repository.
 - Upstream: official Linux 7.2.15 (`stable/linux`), commit
   `497791a0a96b866d90add64041c47acdff49cae6`.
 - Upstream source tree: `75784224530ba7f3e44021466d16fe2646c8b9e2`.
-- Current patched source tree: `872fbb319fbc6884bda510ab5343b1556db8a05d`.
-- Patch stack: 90 ordered commits (`0001`..`0090`):
+- Current patched source tree: `f2b70a864c547bae24e24551c162c27f1fae81e7`.
+- Patch stack: 91 ordered commits (`0001`..`0091`):
   - `0001`..`0082` rebased cleanly from
     `h0cheung/tb322fc-linux-kernel@v7.2.8-elden`
     (`bf96c3d4048973298ede78487177c6f1b4f6bc0f`) onto official `v7.2.15`.
@@ -20,6 +20,10 @@ downloaded checkouts are not committed to this repository.
     translation, Adreno fence-deadline rollover and step-OPP boost, DPU CTM
     sign/row-order/DSPP reservation fixes, and `qcom_battmgr` GLINK detach
     safety + `charge_behaviour` (`inhibit-charge`) bypass charging.
+  - `0091` fixes `qcom-iris` system error / watchdog recovery by resuming
+    runtime PM before `iris_core_init()` in `iris_sys_error_handler()`,
+    reinitializing `core_init_done`, and canceling pending error work in
+    `iris_remove()`.
 - Original device commit:
   `GEEKiDoS/linux@b0c05eb72e10140f87efd0e499ad840e6c3e6975` (retaining Pengyu
   Luo's board bring-up work and subsequent community hardware fixes including

@@ -1,0 +1,79 @@
+From d61a9896c36783f48f45095101533c4edc80f371 Mon Sep 17 00:00:00 2001
+From: Indexyz <indexyz@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 23:12:18 +0800
+Subject: [PATCH] media: iris: resume runtime PM before reinitializing core
+ after sys error
+
+iris_sys_error_handler() calls iris_core_deinit() followed immediately by
+iris_core_init(). iris_core_deinit() drops core->dev's runtime PM reference
+via pm_runtime_put_sync(), which transitions core->dev to RPM_SUSPENDED and
+releases its devlink supplier votes (MXC, MMCX, apps_smmu on SM8750).
+
+Because iris_sys_error_handler() never called pm_runtime_resume_and_get()
+before iris_core_init(), recovery ran while core->dev was still
+RPM_SUSPENDED and left core->state == IRIS_CORE_INIT with core->dev
+suspended. The next V4L2 open/command then triggered iris_pm_resume() on an
+already powered and booted VPU, causing a fatal SoC/NoC reset on SM8750.
+
+Hold a runtime PM reference across iris_core_init() in
+iris_sys_error_handler() (tearing down cleanly on failure and releasing via
+pm_runtime_put_autosuspend() on success), reinitialize core_init_done
+before iris_hfi_core_init(), and cancel pending sys_error_handler work in
+iris_remove().
+---
+ drivers/media/platform/qcom/iris/iris_core.c  |  1 +
+ drivers/media/platform/qcom/iris/iris_probe.c | 17 ++++++++++++++++-
+ 2 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/iris/iris_core.c b/drivers/media/platform/qcom/iris/iris_core.c
+index d4fcf5d07560fa653432a242bd53ac9d6048f740..0dd942eb0a8f839c460fc92585dcdfddb5dfa741 100644
+--- a/drivers/media/platform/qcom/iris/iris_core.c
++++ b/drivers/media/platform/qcom/iris/iris_core.c
+@@ -89,6 +89,7 @@ int iris_core_init(struct iris_core *core)
+ 
+ 	core->iris_firmware_data->init_hfi_ops(core);
+ 
++	reinit_completion(&core->core_init_done);
+ 	ret = iris_hfi_core_init(core);
+ 	if (ret)
+ 		goto error_unload_fw;
+diff --git a/drivers/media/platform/qcom/iris/iris_probe.c b/drivers/media/platform/qcom/iris/iris_probe.c
+index c2dcb50a27824d45d5fbc8b9e22591decbe2a23b..ef19430005c69a00196613815d93752a9e55560a 100644
+--- a/drivers/media/platform/qcom/iris/iris_probe.c
++++ b/drivers/media/platform/qcom/iris/iris_probe.c
+@@ -200,6 +200,7 @@ static void iris_remove(struct platform_device *pdev)
+ 	if (!core)
+ 		return;
+ 
++	cancel_delayed_work_sync(&core->sys_error_handler);
+ 	iris_core_deinit(core);
+ 
+ 	video_unregister_device(core->vdev_dec);
+@@ -214,9 +215,23 @@ static void iris_sys_error_handler(struct work_struct *work)
+ {
+ 	struct iris_core *core =
+ 			container_of(work, struct iris_core, sys_error_handler.work);
++	int ret;
+ 
+ 	iris_core_deinit(core);
+-	iris_core_init(core);
++
++	ret = pm_runtime_resume_and_get(core->dev);
++	if (ret < 0)
++		return;
++
++	ret = iris_core_init(core);
++	if (ret) {
++		iris_core_deinit(core);
++		pm_runtime_put_sync(core->dev);
++		return;
++	}
++
++	pm_runtime_mark_last_busy(core->dev);
++	pm_runtime_put_autosuspend(core->dev);
+ }
+ 
+ static int iris_probe(struct platform_device *pdev)
+-- 
+2.56.1
+

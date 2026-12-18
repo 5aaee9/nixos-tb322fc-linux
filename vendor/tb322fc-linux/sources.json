@@ -93,9 +93,10 @@
       "patches/kernel/0087-drm-msm-dpu-fill-the-PCC-from-the-CTM-row-by-row.patch",
       "patches/kernel/0088-drm-msm-dpu-reserve-DSPPs-whenever-free-modeset-a-CT.patch",
       "patches/kernel/0089-power-supply-qcom_battmgr-Fail-requests-once-the-GLI.patch",
-      "patches/kernel/0090-power-supply-qcom_battmgr-support-bypass-charging-vi.patch"
+      "patches/kernel/0090-power-supply-qcom_battmgr-support-bypass-charging-vi.patch",
+      "patches/kernel/0091-media-iris-resume-runtime-PM-before-reinitializing-c.patch"
     ],
-    "tree": "872fbb319fbc6884bda510ab5343b1556db8a05d"
+    "tree": "f2b70a864c547bae24e24551c162c27f1fae81e7"
   },
   "libcamera": {
     "url": "https://gitlab.freedesktop.org/camera/libcamera.git",
