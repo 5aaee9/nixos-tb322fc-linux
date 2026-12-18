@@ -53,6 +53,7 @@ assert d.users.groups ? gatekeeper;
 assert lib.elem "sockets.target" d.systemd.sockets.phonewave-gatekeeper.wantedBy;
 assert lib.elem "multi-user.target" d.systemd.services.hapticd.wantedBy;
 assert lib.elem "multi-user.target" d.systemd.services.steinerd.wantedBy;
+assert lib.any (r: lib.hasInfix "/usr/lib/modules/%v/steinerd/top" r) d.systemd.tmpfiles.rules;
 assert lib.elem "multi-user.target" d.systemd.services.hexagonrpcd-sensors.wantedBy;
 assert lib.elem "sysinit.target" d.systemd.services.y700-firmware-extra.wantedBy;
 assert d.hardware.bluetooth.enable;

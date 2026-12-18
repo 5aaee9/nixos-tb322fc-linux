@@ -209,6 +209,20 @@ in
         type = lib.types.package;
         description = "steinerd package.";
       };
+      topAxis = lib.mkOption {
+        type = lib.types.enum [
+          "+y"
+          "+x"
+          "-y"
+          "-x"
+        ];
+        default = "+x";
+        description = ''
+          Sensor hub axis pointing toward the native panel's top edge, linked at
+          /usr/lib/modules/%v/steinerd/top for steinerd. Lenovo Legion Tab Y700
+          Gen 4 uses "+x".
+        '';
+      };
     };
 
     aleph2 = {
@@ -471,6 +485,11 @@ in
       })
 
       (lib.mkIf cfg.sensors.enable {
+        systemd.tmpfiles.rules = [
+          "L+ /usr/lib/modules/%v/steinerd/top - - - - ${
+            pkgs.writeText "steinerd-top" "${cfg.sensors.topAxis}\n"
+          }"
+        ];
         systemd.services.steinerd = {
           wantedBy = [ "multi-user.target" ];
           after = [ "hexagonrpcd-sensors.service" ];
