@@ -186,6 +186,23 @@
         "type": "github"
       }
     },
+    "phonewave-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797557689,
+        "narHash": "sha256-pUEeOZRqAfYCAtAlatJxCU7kQ+GksXGbsqR5EWx8ZE0=",
+        "owner": "denialwm",
+        "repo": "phonewave",
+        "rev": "3567e4bcae33fe2800d54d5134149ae4e415e43b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denialwm",
+        "repo": "phonewave",
+        "rev": "3567e4bcae33fe2800d54d5134149ae4e415e43b",
+        "type": "github"
+      }
+    },
     "picolibc-src": {
       "flake": false,
       "locked": {
@@ -233,6 +250,7 @@
         "microui-src": "microui-src",
         "nixpkgs": "nixpkgs",
         "openabl-src": "openabl-src",
+        "phonewave-src": "phonewave-src",
         "picolibc-src": "picolibc-src",
         "qtestsign-src": "qtestsign-src",
         "wireless-regdb-src": "wireless-regdb-src"

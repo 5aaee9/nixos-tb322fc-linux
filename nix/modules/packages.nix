@@ -254,6 +254,9 @@
       // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
         openabl = openabl.normal;
         openabl-entry-probe = openabl.entry-probe;
-      };
+      }
+      // pkgs.lib.optionalAttrs (system == "aarch64-linux") (
+        import ../packages/denial-mobile.nix { inherit pkgs inputs; }
+      );
     };
 }

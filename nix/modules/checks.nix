@@ -5,6 +5,9 @@
       nixos-modules = import ../../tests/nixos-modules.nix {
         inherit self inputs pkgs;
       };
+      denial-mobile = import ../../tests/denial-mobile.nix {
+        inherit self inputs pkgs;
+      };
       power-key-action =
         (inputs.nixpkgs.lib.nixosSystem {
           system = pkgs.stdenv.hostPlatform.system;

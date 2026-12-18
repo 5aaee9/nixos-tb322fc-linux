@@ -19,6 +19,29 @@
       y700.audioTopology = lib.mkDefault self.packages.${pkgs.stdenv.buildPlatform.system}.audio-topology;
     };
     gnome = ../../nixos/gnome.nix;
+    denial-mobile =
+      { lib, pkgs, ... }:
+      let
+        denialPkgs = import ../packages/denial-mobile.nix { inherit pkgs inputs; };
+      in
+      {
+        imports = [ ../../nixos/denial-mobile.nix ];
+        y700.denialMobile = {
+          package = lib.mkDefault denialPkgs.denial;
+          gatekeeper.package = lib.mkDefault denialPkgs.phonewave-gatekeeper;
+          haptics.package = lib.mkDefault denialPkgs.hapticd;
+          sensors.package = lib.mkDefault denialPkgs.steinerd;
+          aleph2.package = lib.mkDefault denialPkgs.aleph2;
+          batteryStats.package = lib.mkDefault denialPkgs.battery-stats;
+          screenRecord.package = lib.mkDefault denialPkgs.screen-record;
+          weather.package = lib.mkDefault denialPkgs.weatherd;
+          push.package = lib.mkDefault denialPkgs.phonewave-pushd;
+          droidloom = {
+            package = lib.mkDefault denialPkgs.droidloom;
+            gappsPackage = lib.mkDefault denialPkgs.droidloom-gapps;
+          };
+        };
+      };
     # The old desktop export also included development account/USB policy.
     # Keep its name, but require consumers to opt into diagnostics separately.
     desktop = ../../nixos/gnome.nix;

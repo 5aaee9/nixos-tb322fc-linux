@@ -55,6 +55,10 @@
       url = "github:msm8916-mainline/qtestsign/f3df53a5f0e37ccee076541f30f9d5b8340fc2d3";
       flake = false;
     };
+    phonewave-src = {
+      url = "github:denialwm/phonewave/3567e4bcae33fe2800d54d5134149ae4e415e43b";
+      flake = false;
+    };
   };
 
   outputs =
