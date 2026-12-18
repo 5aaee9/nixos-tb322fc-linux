@@ -8,7 +8,10 @@
 let
   stageExtraFirmware = pkgs.writeShellApplication {
     name = "y700-stage-extra-firmware";
-    runtimeInputs = [ pkgs.coreutils ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+    ];
     text = ''
       if [ -d /run/firmware ]; then
         ${lib.optionalString (config.y700.audioTopology != null) ''
@@ -16,13 +19,13 @@ let
           install -m0444 ${config.y700.audioTopology}/Lenovo-Y700-Gen4-tplg.bin \
             /run/firmware/qcom/sm8750/Lenovo-Y700-Gen4-tplg.bin
         ''}
-        mkdir -p /run/firmware/qca
-        if [ -d "${config.y700.extraFirmwareDir}/qca" ]; then
-          for f in "${config.y700.extraFirmwareDir}/qca"/*; do
-            [ -f "$f" ] && install -m0444 "$f" "/run/firmware/qca/$(basename "$f")"
-          done
+        if [ -d "${config.y700.extraFirmwareDir}" ]; then
+          while IFS= read -r -d "" rel; do
+            install -Dm0444 "${config.y700.extraFirmwareDir}/$rel" "/run/firmware/$rel"
+          done < <(cd "${config.y700.extraFirmwareDir}" && find . -type f -printf '%P\0')
         fi
         # WCN7861 Bluetooth peripheral setup shares the Peach 2.0 TME-L ELF with ath12k.
+        mkdir -p /run/firmware/qca
         if [ -f /run/firmware/ath12k/PEACH/hw2.0/tmel.bin ] && [ ! -e /run/firmware/qca/tmel_peach_20.elf ]; then
           ln -sfn /run/firmware/ath12k/PEACH/hw2.0/tmel.bin /run/firmware/qca/tmel_peach_20.elf
         fi

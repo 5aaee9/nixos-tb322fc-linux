@@ -31,9 +31,10 @@ let
       "# Managed by nixos-tb322fc-linux (y700.denialMobile)."
       "export DENIAL_SHELL_PROFILE=${cfg.shellProfile}"
       "export DENIAL_CPU_PLACEMENT=1"
-      "export DENIAL_UI_CPU_MIN=1024"
+      "export DENIAL_UI_CPU_MIN=${toString cfg.uiCpuMin}"
       "export DENIAL_RENDER_AHEAD=1"
     ]
+    ++ lib.optional (!cfg.gpuHints) "export DENIAL_GPU_HINTS=0"
     ++ lib.optional cfg.noVulkan "export DENIAL_NO_VULKAN=1"
     ++ lib.optional (!cfg.polkitAgent.enable) "export DENIAL_POLKIT_AGENT=0"
     ++ lib.optional (cfg.extraSessionConfig != "") cfg.extraSessionConfig
@@ -114,6 +115,27 @@ in
       type = lib.types.bool;
       default = false;
       description = "Set DENIAL_NO_VULKAN=1 to render Denial with GLES instead of Vulkan/Turnip.";
+    };
+
+    uiCpuMin = lib.mkOption {
+      type = lib.types.ints.between 0 1024;
+      default = 256;
+      description = ''
+        Linux uclamp_min value (0..1024) requested by Denial compositor frame threads
+        while frames are active. 256 avoids pinning SM8750 Oryon cores to 4+ GHz during
+        continuous video playback while keeping 165 Hz UI animations responsive.
+      '';
+    };
+
+    gpuHints = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Allow Denial's GPU interaction floor to pin Adreno devfreq min_freq to max
+        (1.1 GHz) during active frame updates. Disabled by default on SM8750 because
+        continuous video playback keeps the 250 ms hold timer perpetually armed while
+        kernel drm/msm fence-deadline OPP boost already scales GPU clocks on demand.
+      '';
     };
 
     patchTurnipLazyMemory = lib.mkOption {
@@ -354,6 +376,10 @@ in
         # Real-time priority does not imply a permanent maximum-frequency request.
         boot.kernel.sysctl."kernel.sched_util_clamp_min_rt_default" = lib.mkDefault 0;
 
+        # schedutil honors uclamp and cooperates with aleph2 (sched_ext) instead of
+        # jumping SM8750 Oryon cores straight to 4 GHz like ondemand.
+        powerManagement.cpuFreqGovernor = lib.mkOverride 900 "schedutil";
+
         environment.etc."denial/session.conf".text = lib.mkDefault sessionConfText;
         environment.etc."systemd/system-sleep/denial-suspend-mode".source =
           "${cfg.package}/lib/systemd/system-sleep/denial-suspend-mode";
@@ -509,8 +535,11 @@ in
             LIBSEAT_BACKEND = "logind";
             DENIAL_SHELL_PROFILE = cfg.shellProfile;
             DENIAL_CPU_PLACEMENT = "1";
-            DENIAL_UI_CPU_MIN = "1024";
+            DENIAL_UI_CPU_MIN = toString cfg.uiCpuMin;
             DENIAL_RENDER_AHEAD = "1";
+          }
+          // lib.optionalAttrs (!cfg.gpuHints) {
+            DENIAL_GPU_HINTS = "0";
           };
         };
       })

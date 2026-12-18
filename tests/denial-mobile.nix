@@ -60,6 +60,7 @@ assert lib.elem "multi-user.target" d.systemd.services.aleph2.wantedBy;
 assert lib.elem "multi-user.target" d.systemd.services.battery-statsd.wantedBy;
 assert lib.any (m: m.where == "/usr/lib/droidloom") d.systemd.mounts;
 assert d.boot.kernel.sysctl."kernel.sched_util_clamp_min_rt_default" == 0;
+assert d.powerManagement.cpuFreqGovernor == "schedutil";
 assert c.services.displayManager.gdm.enable && c.services.desktopManager.gnome.enable;
 assert !c.services.y700-power-key.enable;
 assert d.services.logind.settings.Login.HandlePowerKey == "ignore";
@@ -83,5 +84,7 @@ pkgs.runCommand "y700-denial-mobile-contracts"
   ''
     printf '%s' "$sessionConf" | grep -Fx 'export DENIAL_SHELL_PROFILE=mobile'
     printf '%s' "$sessionConf" | grep -Fx 'export DENIAL_CPU_PLACEMENT=1'
+    printf '%s' "$sessionConf" | grep -Fx 'export DENIAL_UI_CPU_MIN=256'
+    printf '%s' "$sessionConf" | grep -Fx 'export DENIAL_GPU_HINTS=0'
     printf '%s\n' "$receipt" > "$out"
   ''
