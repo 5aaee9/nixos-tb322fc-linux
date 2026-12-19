@@ -43,6 +43,208 @@ let
 
   droidloomPkg = if cfg.droidloom.gapps then cfg.droidloom.gappsPackage else cfg.droidloom.package;
 
+  droidloomZygiskBootScript = ''
+    #!/system/bin/sh
+    export PATH=/system/bin:/vendor/bin
+
+    case "$1" in
+      post-fs-data)
+        rm -f /data/adb/.zygisk_done /data/adb/.zygisk_service_ready
+        touch /data/adb/.zygisk_ready
+        i=0
+        while [ ! -f /data/adb/.zygisk_done ] && [ "$i" -lt 100 ]; do
+          sleep 0.05
+          i=$((i + 1))
+        done
+        ;;
+      service)
+        touch /data/adb/.zygisk_service_ready
+        ;;
+    esac
+  '';
+
+  droidloomZygiskRcExtra = ''
+
+    # Managed by nixos-tb322fc-linux (y700.denialMobile.droidloom.zygisk).
+    service droidloom-zygisk-post-fs-data /system/bin/sh /data/adb/droidloom-zygisk-boot.sh post-fs-data
+        user root
+        group root
+        disabled
+        oneshot
+        stdio_to_kmsg
+
+    service droidloom-zygisk-service /system/bin/sh /data/adb/droidloom-zygisk-boot.sh service
+        class late_start
+        user root
+        group root
+        disabled
+        oneshot
+        stdio_to_kmsg
+
+    on post-fs-data
+        exec_start droidloom-zygisk-post-fs-data
+
+    on boot
+        start droidloom-zygisk-service
+  '';
+
+  droidloomZygiskBootFile = pkgs.writeText "droidloom-zygisk-boot.sh" droidloomZygiskBootScript;
+  droidloomZygiskRcExtraFile = pkgs.writeText "droidloom-zygisk-extra.rc" droidloomZygiskRcExtra;
+
+  droidloomZygiskPrepare = pkgs.writeShellScript "droidloom-zygisk-prepare" ''
+    set -euo pipefail
+    src="${droidloomPkg}/lib/droidloom/runtime/ime/droidloom-framework.rc"
+    dst="/etc/droidloom/droidloom-framework-zygisk.rc"
+
+    if [ -d /etc/droidloom ] && [ -r "$src" ]; then
+      cat "$src" "${droidloomZygiskRcExtraFile}" > "$dst.tmp"
+      chmod 0644 "$dst.tmp"
+      mv -f "$dst.tmp" "$dst"
+
+      if [ -f /etc/droidloom/cell.json ]; then
+        ${pkgs.gnused}/bin/sed -i \
+          "s|/usr/lib/droidloom/current/ime/droidloom-framework.rc|$dst|g" \
+          /etc/droidloom/cell.json
+      fi
+    fi
+
+    for data_dir in /var/lib/droidloom/users/*/data/data; do
+      [ -d "$data_dir" ] || continue
+      adb_dir="$data_dir/adb"
+      mkdir -p "$adb_dir"
+      chmod 0700 "$adb_dir"
+      install -m 0755 -o 0 -g 0 "${droidloomZygiskBootFile}" "$adb_dir/droidloom-zygisk-boot.sh"
+      chown 0:0 "$adb_dir"
+      rm -f "$adb_dir/.zygisk_ready" "$adb_dir/.zygisk_done" "$adb_dir/.zygisk_service_ready"
+    done
+  '';
+
+  droidloomZygiskBridge = pkgs.writeShellScript "droidloom-zygisk-bridge" ''
+    set -euo pipefail
+    export PATH="${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.inotify-tools
+        pkgs.procps
+        pkgs.util-linux
+      ]
+    }:$PATH"
+
+    run_post_fs_data() {
+      local adb_dir="$1"
+      local pid
+      pid=$(pgrep -f "/init second_stage" | head -n1 || true)
+      if [ -n "$pid" ]; then
+        nsenter -t "$pid" -m -p -u -i -n -- /system/bin/sh -c '
+          export PATH=/system/bin:/vendor/bin
+          if [ -x /data/adb/modules/zygisksu/bin/zygiskd ] && [ ! -f /data/adb/modules/zygisksu/disable ]; then
+            unshare -m /system/bin/sh -c "
+              mount -o rslave none /
+              mount -o remount,rw /proc
+              cd /data/adb/modules/zygisksu && /system/bin/sh ./post-fs-data.sh
+            " </dev/null >/dev/null 2>&1
+          fi
+          for mod in /data/adb/modules/*; do
+            [ -d "$mod" ] || continue
+            [ "$mod" = "/data/adb/modules/zygisksu" ] && continue
+            [ -f "$mod/disable" ] && continue
+            if [ -f "$mod/post-fs-data.sh" ]; then
+              (cd "$mod" && /system/bin/sh ./post-fs-data.sh) </dev/null >/dev/null 2>&1
+            fi
+          done
+        ' || true
+      fi
+      touch "$adb_dir/.zygisk_done"
+    }
+
+    run_service() {
+      local pid
+      pid=$(pgrep -f "/init second_stage" | head -n1 || true)
+      if [ -n "$pid" ]; then
+        nsenter -t "$pid" -m -p -u -i -n -- /system/bin/sh -c '
+          export PATH=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/system_ext/bin:/system/bin:/system/xbin:/vendor/bin
+          i=0
+          ZPID=""
+          while [ -z "$ZPID" ] && [ "$i" -lt 100 ]; do
+            ZPID=$(pidof zygote64 2>/dev/null || true)
+            [ -n "$ZPID" ] && break
+            sleep 0.05
+            i=$((i + 1))
+          done
+          if [ -n "$ZPID" ] && [ -r "/proc/$ZPID/environ" ]; then
+            while IFS= read -r kv; do
+              case "$kv" in
+                ANDROID_*=*|BOOTCLASSPATH=*|DEX2OATBOOTCLASSPATH=*|SYSTEMSERVERCLASSPATH=*|STANDALONE_SYSTEMSERVER_JARS=*|EXTERNAL_STORAGE=*|ASEC_MOUNTPOINT=*|DOWNLOAD_CACHE=*)
+                  export "$kv" ;;
+              esac
+            done <<ENVEOF
+    $(tr "\0" "\n" < "/proc/$ZPID/environ")
+    ENVEOF
+          fi
+          for mod in /data/adb/modules/*; do
+            [ -d "$mod" ] || continue
+            [ -f "$mod/disable" ] && continue
+            if [ -f "$mod/service.sh" ]; then
+              (cd "$mod" && /system/bin/sh ./service.sh) </dev/null >/dev/null 2>&1 &
+            fi
+          done
+        ' || true
+      fi
+    }
+
+    while true; do
+      dirs=()
+      for d in /var/lib/droidloom/users/*/data/data/adb; do
+        [ -d "$d" ] && dirs+=("$d")
+      done
+      if [ "''${#dirs[@]}" -eq 0 ]; then
+        sleep 2
+        continue
+      fi
+
+      # Handle any trigger created before inotifywait attached.
+      for d in "''${dirs[@]}"; do
+        if [ -f "$d/.zygisk_ready" ]; then
+          rm -f "$d/.zygisk_ready"
+          run_post_fs_data "$d"
+        fi
+        if [ -f "$d/.zygisk_service_ready" ]; then
+          rm -f "$d/.zygisk_service_ready"
+          run_service
+        fi
+      done
+
+      while IFS= read -r filepath; do
+        dir="$(dirname "$filepath")"
+        base="$(basename "$filepath")"
+        case "$base" in
+          .zygisk_ready)
+            [ -f "$filepath" ] || continue
+            rm -f "$filepath"
+            run_post_fs_data "$dir"
+            ;;
+          .zygisk_service_ready)
+            [ -f "$filepath" ] || continue
+            rm -f "$filepath"
+            run_service
+            ;;
+        esac
+      done < <(inotifywait -m -q -e create,close_write --format '%w%f' "''${dirs[@]}")
+      sleep 1
+    done
+  '';
+
+  droidloomZnctl = pkgs.writeShellScriptBin "droidloom-znctl" ''
+    set -euo pipefail
+    pid=$(${pkgs.procps}/bin/pgrep -f "/init second_stage" | head -n1 || true)
+    if [ -z "$pid" ]; then
+      echo "droidloom-znctl: Droidloom Android cell is not running" >&2
+      exit 1
+    fi
+    exec ${pkgs.util-linux}/bin/nsenter -t "$pid" -m -p -u -i -n -- \
+      /system/bin/sh -c 'export PATH=/system/bin:/vendor/bin; exec /data/adb/modules/zygisksu/bin/zygiskd "$@"' _ "$@"
+  '';
+
   patchedMesa =
     (pkgs.mesa.override {
       galliumDrivers = [
@@ -292,6 +494,9 @@ in
         description = "Enable Droidloom native ARM64 Android runtime in Wayland windows.";
       };
       gapps = lib.mkEnableOption "Google Play apps for Droidloom (must be chosen before first Android boot)";
+      zygisk = {
+        enable = lib.mkEnableOption "host-bridged ZygiskNext/module bootstrap for Droidloom (/data/adb/modules)";
+      };
       package = lib.mkOption {
         type = lib.types.package;
         description = "Droidloom package without Google apps.";
@@ -604,6 +809,29 @@ in
         systemd.services.droidloomd = {
           path = [ "/run/current-system/sw" ];
           restartIfChanged = false;
+        };
+      })
+
+      (lib.mkIf (cfg.droidloom.enable && cfg.droidloom.zygisk.enable) {
+        environment.systemPackages = [ droidloomZnctl ];
+
+        systemd.services.droidloom-zygisk-bridge = {
+          description = "Droidloom Zygisk host namespace bridge";
+          after = [ "local-fs.target" ];
+          before = [ "droidloomd.service" ];
+          wantedBy = [ "multi-user.target" ];
+          serviceConfig = {
+            Type = "simple";
+            ExecStart = droidloomZygiskBridge;
+            Restart = "on-failure";
+            RestartSec = 2;
+          };
+        };
+
+        systemd.services.droidloomd = {
+          after = [ "droidloom-zygisk-bridge.service" ];
+          wants = [ "droidloom-zygisk-bridge.service" ];
+          serviceConfig.ExecStartPre = [ droidloomZygiskPrepare ];
         };
       })
     ]
