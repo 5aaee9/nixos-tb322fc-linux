@@ -588,6 +588,8 @@ in
         ];
         systemd.tmpfiles.rules = [
           "L+ /usr/share/droidloom - - - - ${droidloomPkg}/share/droidloom"
+          "d /usr/lib/systemd/user 0755 root root -"
+          "L+ /usr/lib/systemd/user/droidloom.service - - - - ${droidloomPkg}/lib/systemd/user/droidloom.service"
         ]
         ++ map (name: "L+ /usr/bin/${name} - - - - ${droidloomPkg}/bin/${name}") [
           "droidloom-applications"
